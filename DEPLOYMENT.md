@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide covers deploying the GeoSage engineering mini-project to **Render** (free tier) with production-ready configuration.
+This guide covers deploying the GeoSage engineering mini-project to **Render** (free tier) using the repository's deployment configuration. Production readiness still depends on the operator's secret, database, storage, backup and capacity configuration.
 
 ## Prerequisites
 
@@ -49,7 +49,7 @@ In **Render Dashboard → Your Service → Environment**, add:
 
 | Key | Value | Required |
 |-----|-------|----------|
-| `SECRET_KEY` | Generate with: `python -c "import secrets; print(secrets.token_hex(32))"` | **YES** |
+| `SECRET_KEY` | Generate with: `python -c "import secrets; print(secrets.token_hex(32))"` | **YES — app startup rejects missing, placeholder or shorter-than-32-character values** |
 | `FLASK_CONFIG` | `production` | Auto-set via render.yaml |
 | `DATABASE_URL` | (Optional) PostgreSQL URL if using DB addon | For persistent data |
 
@@ -79,15 +79,11 @@ For persistent uploads/outputs, configure **S3-compatible storage**:
 
 ## Local Production Testing
 
-```bash
-# Test production config with Flask test client
-FLASK_CONFIG=production python -c "
-from app import create_app
-app = create_app('production')
-with app.test_client() as c:
-    print(c.get('/health').get_json())
-    print('Home:', c.get('/').status_code)
-"
+```powershell
+# Use a temporary, random key for this local configuration check.
+$env:SECRET_KEY = (& python -c "import secrets; print(secrets.token_hex(32))").Trim()
+$env:FLASK_CONFIG = "production"
+python -c "from app import create_app; app=create_app('production'); client=app.test_client(); print(client.get('/health').get_json()); print('Home:', client.get('/').status_code)"
 ```
 
 ## Key Configuration Changes for Production
@@ -97,7 +93,7 @@ with app.test_client() as c:
 | `DEBUG` | `True` | `False` |
 | `SEED_DEMO_USERS` | `True` | `False` |
 | `WTF_CSRF_ENABLED` | `True` | `True` |
-| `SECRET_KEY` | dev default | **Must set via env** |
+| `SECRET_KEY` | development-only fallback | **Required: at least 32 characters and not a placeholder** |
 | `SQLALCHEMY_DATABASE_URI` | Local SQLite | Env `DATABASE_URL` |
 | `SEED_DEMO_USERS` | `True` | `False` |
 
@@ -176,7 +172,7 @@ After deploy, verify these endpoints work:
 | Memory limit exceeded | Reduce `MAX_ANALYSIS_WIDTH`, use 1 gunicorn worker |
 | Files disappear after deploy | Configure S3/R2 storage backend |
 | Cold start timeout | Upgrade to paid plan or accept 30s delay |
-| `SECRET_KEY` warning | Set strong random value in Render env vars |
+| Production startup rejects `SECRET_KEY` | Set a non-placeholder random value with at least 32 characters in the deployment environment |
 | Database locked errors | Use PostgreSQL (SQLite not for concurrent writes) |
 
 ## Cost Summary

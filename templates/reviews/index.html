@@ -1,24 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Reviews{% endblock %}
+{% block title %}Verification Queue{% endblock %}
 {% block page_title %}Verification Queue{% endblock %}
 {% block content %}
-<div class="card bg-gs-card border-gs">
-    <table class="table table-dark table-hover">
-        <thead><tr><th>Parcel</th><th>Analysis Date</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody>
-            {% for a in queue %}
-            <tr>
-                <td>{{ a.analysis.parcel.parcel_name }}</td>
-                <td>{{ a.analysis.analysis_date.strftime('%Y-%m-%d') }}</td>
-                <td>{{ status_labels.get(a.status) }}</td>
-                <td>
-                    {% if a.can_review %}
-                    <a href="{{ url_for('reviews.index') }}" class="btn btn-sm btn-primary">Review</a>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
+<section class="card-gs">
+  <div class="card-header-gs">
+    <h5><i class="bi bi-clipboard-check"></i> Analysis review status</h5>
+    <span class="small text-muted">Human screening decisions are not legal boundary certification.</span>
+  </div>
+  {% if queue %}
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Parcel</th><th>Analysis date</th><th>Visual change</th><th>Latest status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for item in queue %}
+        <tr>
+          <td>{{ item.analysis.parcel.parcel_name }}</td>
+          <td>{{ item.analysis.analysis_date.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>{% if item.analysis.change_percentage is not none %}{{ '%.2f'|format(item.analysis.change_percentage) }}%{% else %}Not computed{% endif %}</td>
+          <td>
+            {% if item.status %}
+            <span class="badge-{{ status_classes.get(item.status, 'neutral') }}">{{ status_labels.get(item.status, item.status) }}</span>
+            {% else %}
+            <span class="badge-neutral">Not reviewed</span>
+            {% endif %}
+          </td>
+          <td class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('analysis.analysis_detail', analysis_id=item.analysis.id) }}" class="btn btn-sm btn-outline-gs">{% if item.can_review %}Review{% else %}View analysis{% endif %}</a>
+            <a href="{{ url_for('reviews.audit', analysis_id=item.analysis.id) }}" class="btn btn-sm btn-outline-gs">Audit trail</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
     </table>
-</div>
+  </div>
+  {% else %}
+  <div class="empty-state"><i class="bi bi-clipboard2-check"></i>No analyses are available for review yet.</div>
+  {% endif %}
+</section>
 {% endblock %}

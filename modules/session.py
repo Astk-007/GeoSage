@@ -5,23 +5,22 @@ Core authentication flow with role-based access control.
 Users can register, login, logout. Passwords are hashed with Werkzeug.
 Admin users have elevated privileges. All user state is stored in SQLite.
 """
-from typing import Any
+from typing import Any, Dict, Optional
 
-from flask import request
-from flask_login import UserMixin
-from werkzeug.security import check_password_hash, generate_password_hash
+from flask_login import current_user, login_user as flask_login_user
+from flask_login import logout_user as flask_logout_user
+
 from database.db import db
 from database.models import User as UserModel
-from config import config_by_name
-from app import create_app
-import os
 
 class SessionManager:
     """Manage user sessions in the Flask application."""
 
     def __init__(self, app=None):
-        self.app = app or create_app()
-        self.app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+        if app is None:
+            from app import create_app
+            app = create_app()
+        self.app = app
 
     def register_user(self, user_data: Dict[str, Any]) -> UserModel:
         """Register a new user and save to the database."""
@@ -54,7 +53,7 @@ class SessionManager:
 
     def login_user(self, email: str, password: str) -> bool:
         """Authenticate user and return success status."""
-        user = UserModel.query.filter_by(email=email).first()
+        user = UserModel.query.filter_by(email=email.strip().lower()).first()
         if not user:
             return False
 
@@ -64,20 +63,17 @@ class SessionManager:
         if not user.is_active:
             raise ValueError("This account has been deactivated by an administrator.")
 
-        # In a real Flask app, you would use Flask-Login here
-        # login_user(user)
+        flask_login_user(user)
         return True
 
-    def logout_user(self):
+    def logout_user(self) -> None:
         """Log out the current user."""
-        # In a real Flask app, you would use Flask-Logout here
-        pass
+        flask_logout_user()
 
-    def get_current_user(self) -> UserModel:
+    def get_current_user(self) -> Optional[UserModel]:
         """Get the currently logged-in user."""
-        # In a real Flask app, you would use current_user here
-        return None
+        return current_user if current_user.is_authenticated else None
 
     def is_admin(self, user: UserModel) -> bool:
         """Check if user has admin privileges."""
-        return user and user.role == "admin"
+        return bool(user and user.role == "admin")

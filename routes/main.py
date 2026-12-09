@@ -6,13 +6,15 @@ current user; administrators see system-wide figures). Nothing here is
 hard-coded or invented.
 """
 import json
+import math
 
-from flask import Blueprint, jsonify, render_template
-from flask_login import current_user, login_required
+from flask import Blueprint, current_app, jsonify, render_template
+from flask_login import login_required
 
 from database.db import db
-from database.models import AnalysisResult, DetectedRegion, LandParcel, ReviewRecord
-from routes.helpers import is_admin, scope_parcels
+from database.models import (AnalysisResult, BoundaryRecord, DetectedRegion,
+                             LandParcel, ReviewRecord)
+from routes.helpers import latest_review_records, scope_parcels
 
 main_bp = Blueprint("main", __name__)
 
@@ -51,14 +53,11 @@ def dashboard():
         regions_q = regions_q.filter(db.false())
     regions = regions_q.all()
 
-    pending = 0
-    if analysis_ids:
-        pending = (
-            db.session.query(ReviewRecord)
-            .filter(ReviewRecord.analysis_id.in_(analysis_ids),
-                    ReviewRecord.review_status == ReviewRecord.STATUS_PENDING)
-            .count()
-        )
+    latest_reviews = latest_review_records(analysis_ids)
+    pending = sum(
+        review.review_status == ReviewRecord.STATUS_PENDING
+        for review in latest_reviews.values()
+    )
 
     # --- chart data (computed from stored records) ---------------------------
     trend = [
@@ -124,7 +123,13 @@ def dashboard_charts():
     trend = [{"date": a.analysis_date.strftime("%Y-%m-%d %H:%M"),
               "change": round(a.change_percentage or 0.0, 2),
               "parcel": a.parcel.parcel_name} for a in analyses[-20:]]
-    return jsonify(trend=trend, priorities=priorities)
+    latest_reviews = latest_review_records(analysis_ids)
+    pending = sum(
+        review.review_status == ReviewRecord.STATUS_PENDING
+        for review in latest_reviews.values()
+    )
+    return jsonify(trend=trend, priorities=priorities,
+                   pending_verification=pending)
 
 
 @main_bp.route("/api/map/parcels")
@@ -139,24 +144,68 @@ def map_parcels():
     features = []
     unlocated = []
     for p in scope_parcels(db.session.query(LandParcel)).all():
-        if not p.is_georeferenced:
+        if p.is_georeferenced:
+            latest = max(p.analyses, key=lambda a: a.analysis_date, default=None)
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Point",
+                             "coordinates": [p.longitude, p.latitude]},
+                "properties": {
+                    "kind": "parcel",
+                    "id": p.id,
+                    "name": p.parcel_name,
+                    "location": p.location or "",
+                    "latest_change": (round(latest.change_percentage, 2)
+                                      if latest and latest.change_percentage is not None
+                                      else None),
+                    "latest_priority": latest.review_priority if latest else None,
+                    "analysis_count": len(p.analyses),
+                },
+            })
+        else:
             unlocated.append({"id": p.id, "name": p.parcel_name})
-            continue
-        latest = max(p.analyses, key=lambda a: a.analysis_date, default=None)
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point",
-                         "coordinates": [p.longitude, p.latitude]},
-            "properties": {
-                "id": p.id,
-                "name": p.parcel_name,
-                "location": p.location or "",
-                "crs": p.coordinate_reference_system or "",
-                "latest_change": (round(latest.change_percentage, 2)
-                                  if latest and latest.change_percentage is not None else None),
-                "latest_priority": latest.review_priority if latest else None,
-                "analysis_count": len(p.analyses),
-            },
-        })
+        boundaries = (db.session.query(BoundaryRecord)
+                      .filter_by(parcel_id=p.id, space="geographic").all())
+        for boundary in boundaries:
+            if not boundary.geometry_json:
+                continue
+            try:
+                ring = json.loads(boundary.geometry_json)
+                if (not isinstance(ring, list) or len(ring) < 4
+                        or any(not isinstance(point, list) or len(point) != 2
+                               or any(isinstance(value, bool)
+                                      or not isinstance(value, (int, float))
+                                      or not math.isfinite(value)
+                                      for value in point)
+                               for point in ring)):
+                    current_app.logger.warning(
+                        "Invalid geographic boundary ring for record %s",
+                        boundary.id)
+                    continue
+                ring = [[float(lon), float(lat)] for lon, lat in ring]
+                if (any(not -180 <= lon <= 180 or not -85 <= lat <= 85
+                        for lon, lat in ring)):
+                    current_app.logger.warning(
+                        "Out-of-range geographic boundary ring for record %s",
+                        boundary.id)
+                    continue
+                if ring[0] != ring[-1]:
+                    ring.append(ring[0])
+            except (json.JSONDecodeError, TypeError):
+                current_app.logger.warning(
+                    "Invalid geographic boundary geometry for record %s",
+                    boundary.id)
+                continue
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+                "properties": {
+                    "kind": "boundary",
+                    "id": boundary.id,
+                    "name": boundary.label or p.parcel_name,
+                    "parcel_name": p.parcel_name,
+                    "source": boundary.source,
+                },
+            })
     return jsonify({"type": "FeatureCollection", "features": features,
                     "not_georeferenced": unlocated})

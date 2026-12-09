@@ -17,6 +17,31 @@
     </div>
   </div>
 
+  <div class="col-12">
+    <div class="compare-grid">
+      {% for image, label in [(analysis.old_image, 'Previous image'), (analysis.new_image, 'Recent image')] %}
+      {% set image_info = image_metadata.get(image.id, {}) %}
+      <article class="card-gs comparison-evidence">
+        <div class="card-header-gs">
+          <h5><i class="bi bi-image"></i> {{ label }}</h5>
+          <span class="badge-neutral">{{ image.image_date or 'Capture date not recorded' }}</span>
+        </div>
+        <a href="{{ url_for('media.serve_image', image_id=image.id) }}" target="_blank" rel="noopener">
+          <img class="comparison-evidence-image" src="{{ url_for('media.serve_image', image_id=image.id) }}" alt="{{ label }} used in analysis {{ analysis.id }}">
+        </a>
+        <div class="card-body-gs small text-muted">
+          <div>Image #{{ image.id }} · {{ image.image_type|capitalize }} capture</div>
+          {% if image_info %}
+          <div>{{ image_info.width or '—' }} × {{ image_info.height or '—' }} px{% if image_info.format %} · {{ image_info.format }}{% endif %}{% if image_info.file_size_bytes %} · {{ (image_info.file_size_bytes / 1048576)|round(2) }} MB{% endif %}</div>
+          {% else %}
+          <div>Image metadata was not stored for this earlier upload.</div>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+
   <div class="col-lg-6">
     <div class="card bg-gs-card border-gs mb-4">
       <div class="card-header border-gs">Visual Results</div>
@@ -39,26 +64,11 @@
     </div>
   </div>
 
-  <div class="col-lg-6">
-    <div class="card bg-gs-card border-gs mb-4">
-        <div class="card-header border-gs">Flagged Regions</div>
-        <div class="card-body">
-            {% for region in regions %}
-            <div class="alert alert-warning border-gs mb-2">
-                <strong>Region {{ loop.index }}</strong> - {{ region.explanation }}
-            </div>
-            {% endfor %}
-            {% if not regions %}
-            <p class="text-muted">No regions were detected in this analysis.</p>
-            {% endif %}
-        </div>
-    </div>
-  </div>
-
   <div class="col-lg-12">
     <div class="card bg-gs-card border-gs mb-4">
-      <div class="card-header border-gs">Registration Quality</div>
+      <div class="card-header border-gs">Image registration and processing</div>
       <div class="card-body">
+        <p><strong>Processing status:</strong> <span class="badge-neutral">{{ metadata.status|default('status unavailable')|replace('_',' ')|capitalize }}</span></p>
         {% if metadata and metadata.registration %}
           <table class="table table-dark table-sm">
             <tbody>
@@ -70,7 +80,14 @@
             </tbody>
           </table>
         {% else %}
-          <p class="text-muted">No registration data available.</p>
+          <p class="text-muted">No registration diagnostics were produced.</p>
+        {% endif %}
+        <p><strong>Processing time:</strong> {% if metadata.processing_seconds is defined and metadata.processing_seconds is not none %}{{ metadata.processing_seconds }} s{% else %}Not recorded{% endif %}</p>
+        {% if metadata.error %}
+          <div class="alert alert-danger" role="alert"><strong>Comparison error:</strong> {{ metadata.error }}</div>
+        {% endif %}
+        {% if metadata.note %}
+          <div class="alert alert-warning" role="status">{{ metadata.note }}</div>
         {% endif %}
       </div>
     </div>
@@ -82,8 +99,8 @@
       <div class="card-body">
         {% if analysis.change_percentage is not none %}
           <p><strong>Visual Change:</strong> {{ '%.2f'|format(analysis.change_percentage) }}% of valid comparison area</p>
-          <p><strong>Changed Pixels:</strong> {{ processing.changed_pixels | default('—') }} of {{ processing.valid_pixels | default('—') }} px</p>
-          <p><strong>Threshold Used:</strong> {{ processing.threshold_used | default('—') }}</p>
+          <p><strong>Changed Pixels:</strong> {% if processing.changed_pixels is defined and processing.changed_pixels is not none and processing.valid_pixels is defined and processing.valid_pixels is not none %}{{ processing.changed_pixels }} of {{ processing.valid_pixels }} px{% else %}Not recorded for this comparison{% endif %}</p>
+          <p><strong>Threshold Used:</strong> {% if processing.threshold_used is defined and processing.threshold_used is not none %}{{ processing.threshold_used }}{% else %}Not available{% endif %}</p>
           {% if processing.note %}
             <div class="alert alert-warning">
               {{ processing.note }}
@@ -98,22 +115,6 @@
             <p class="mb-0 small">Registration failed or comparison could not be completed.</p>
           </div>
         {% endif %}
-      </div>
-    </div>
-  </div>
-
-  <div class="col-lg-6">
-    <div class="card bg-gs-card border-gs mb-4">
-      <div class="card-header border-gs">Flagged Regions</div>
-      <div class="card-body">
-          {% for region in regions %}
-          <div class="alert alert-warning border-gs mb-2">
-              <strong>Region {{ loop.index }}</strong> - {{ region.explanation }}
-          </div>
-          {% endfor %}
-          {% if not regions %}
-          <p class="text-muted">No regions were detected in this analysis.</p>
-          {% endif %}
       </div>
     </div>
   </div>
@@ -193,18 +194,26 @@
     <div class="card bg-gs-card border-gs mb-4">
       <div class="card-header border-gs">Boundary Comparison</div>
       <div class="card-body">
-        {% if analysis.boundary_summary %}
-          {% set boundary = analysis.boundary_summary | fromjson %}
+        {% if boundary_summary %}
+          {% set boundary = boundary_summary %}
           <table class="table table-dark table-sm">
             <tbody>
               <tr><td>Intersection over Union (IoU)</td><td>{{ boundary.iou or '—' }}</td></tr>
+              <tr><td>Overlap of recorded boundary</td><td>{{ '%.1f%%'|format(boundary.overlap_in_recorded * 100) if boundary.overlap_in_recorded is not none else 'Not available' }}</td></tr>
+              <tr><td>Overlap of candidate boundary</td><td>{{ '%.1f%%'|format(boundary.overlap_in_candidate * 100) if boundary.overlap_in_candidate is not none else 'Not available' }}</td></tr>
               <tr><td>Candidate Outside Recorded</td><td>{{ '%.1f%%'|format(boundary.outside_share * 100) if boundary.outside_share is not none else '—' }}</td></tr>
               <tr><td>Recorded Area Missing</td><td>{{ '%.1f%%'|format(boundary.missing_share * 100) if boundary.missing_share is not none else '—' }}</td></tr>
-              <tr><td>Boundary Displacement</td><td>{{ boundary.displacement or '—' }} {{ boundary.unit or 'px' }}</td></tr>
+              <tr><td>Recorded area</td><td>{% if boundary.area_a_m2 is defined and boundary.area_a_m2 is not none %}{{ '%.2f'|format(boundary.area_a_m2) }} m²{% elif boundary.area_a is defined and boundary.area_a is not none %}{{ '%.2f'|format(boundary.area_a) }} px²{% else %}Not available{% endif %}</td></tr>
+              <tr><td>Candidate area</td><td>{% if boundary.area_b_m2 is defined and boundary.area_b_m2 is not none %}{{ '%.2f'|format(boundary.area_b_m2) }} m²{% elif boundary.area_b is defined and boundary.area_b is not none %}{{ '%.2f'|format(boundary.area_b) }} px²{% else %}Not available{% endif %}</td></tr>
+              <tr><td>Area difference</td><td>{% if boundary.area_difference_m2 is defined and boundary.area_difference_m2 is not none %}{{ '%.2f'|format(boundary.area_difference_m2) }} m²{% elif boundary.area_difference is defined and boundary.area_difference is not none %}{{ '%.2f'|format(boundary.area_difference) }} {{ boundary.area_unit or 'px²' }}{% else %}Not available{% endif %}</td></tr>
+              <tr><td>Boundary displacement</td><td>{% if boundary.displacement is not none %}{{ boundary.displacement }} {{ boundary.unit or 'units' }}{% else %}Not available{% endif %}</td></tr>
+              {% if boundary.projected_epsg %}<tr><td>Metric projection</td><td>EPSG:{{ boundary.projected_epsg }}</td></tr>{% endif %}
               <tr><td>Screening Priority</td><td><span class="badge-{{ boundary.priority if boundary.priority in ('low','medium','high') else 'neutral' }}">{{ boundary.priority|capitalize if boundary.priority else '—' }}</span></td></tr>
             </tbody>
           </table>
-          <p class="small text-muted mt-2">{{ boundary.note or 'Screening aid only — not a legal conclusion.' }}</p>
+          <p class="small text-muted mt-2">{{ boundary.note or 'Potential discrepancy screening only — not a confirmed encroachment or legal conclusion.' }}</p>
+        {% elif boundary_metadata_error %}
+          <div class="alert alert-warning">Stored boundary comparison data could not be read.</div>
         {% else %}
           <p class="text-muted">No boundary comparison has been run for this analysis.</p>
         {% endif %}
@@ -219,7 +228,7 @@
         {% if review %}
           <table class="table table-dark table-sm">
             <tbody>
-              <tr><td>Status</td><td><span class="badge-{{ review.review_status if review.review_status in ('pending_verification','verified_by_reviewer','rejected_false_detection') else 'neutral' }}">{{ review.review_status|replace('_',' ') }}</span></td></tr>
+              <tr><td>Status</td><td><span class="badge-{{ 'pending' if review.review_status == 'pending_verification' else ('verified' if review.review_status == 'verified_by_reviewer' else ('rejected' if review.review_status == 'rejected_false_detection' else 'neutral')) }}">{{ review_status_labels.get(review.review_status, review.review_status) }}</span></td></tr>
               <tr><td>Reviewer</td><td>{{ review.reviewer.name if review.reviewer else '—' }}</td></tr>
               <tr><td>Reviewed At</td><td>{{ review.reviewed_at.strftime('%Y-%m-%d %H:%M') if review.reviewed_at else '—' }}</td></tr>
               <tr><td>Comments</td><td>{{ review.comments or '—' }}</td></tr>
@@ -227,6 +236,29 @@
           </table>
         {% else %}
           <p class="text-muted">No verification records exist yet.</p>
+        {% endif %}
+        {% if can_review %}
+        <hr>
+        <p class="small text-muted">This records an administrator's review of the analysis only; it does not certify a legal property boundary.</p>
+        <form action="{{ url_for('reviews.record_decision', analysis_id=analysis.id) }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="review-status">Review decision</label>
+            <select class="form-select" id="review-status" name="status" required>
+              <option value="pending_verification" {% if review and review.review_status == 'pending_verification' %}selected{% endif %}>Pending verification</option>
+              <option value="verified_by_reviewer" {% if review and review.review_status == 'verified_by_reviewer' %}selected{% endif %}>Verified by reviewer</option>
+              <option value="rejected_false_detection" {% if review and review.review_status == 'rejected_false_detection' %}selected{% endif %}>Rejected as false detection</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="review-comments">Reviewer comments</label>
+            <textarea class="form-control" id="review-comments" name="comments" rows="3" maxlength="2000" placeholder="Optional notes for the audit trail"></textarea>
+          </div>
+          <button type="submit" class="btn btn-cyan">Save review decision</button>
+          <a href="{{ url_for('reviews.audit', analysis_id=analysis.id) }}" class="btn btn-outline-gs ms-2">View audit trail</a>
+        </form>
+        {% elif review %}
+        <a href="{{ url_for('reviews.audit', analysis_id=analysis.id) }}" class="btn btn-outline-gs btn-sm mt-2">View audit trail</a>
         {% endif %}
       </div>
     </div>

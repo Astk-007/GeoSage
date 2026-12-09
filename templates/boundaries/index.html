@@ -9,13 +9,15 @@
             <div class="card-body">
                 <form action="{{ url_for('boundaries.upload') }}" method="POST" enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <select name="parcel_id" class="form-select mb-3 bg-dark text-light">
+                    <select name="parcel_id" class="form-select mb-3 bg-dark text-light" required>
+                        <option value="" selected disabled>Choose a parcel…</option>
                         {% for p in parcels %}
                         <option value="{{ p.id }}">{{ p.parcel_name }}</option>
                         {% endfor %}
                     </select>
-                    <input type="file" name="boundary_file" class="form-control mb-3 bg-dark text-light">
-                    <button type="submit" class="btn btn-primary w-100">Upload</button>
+                    {% if not parcels %}<div class="form-text mb-3">Create a parcel before uploading a boundary.</div>{% endif %}
+                    <input type="file" name="boundary_file" class="form-control mb-3 bg-dark text-light" accept=".geojson,.json,.kml" required>
+                    <button type="submit" class="btn btn-primary w-100" {% if not parcels %}disabled{% endif %}>Upload</button>
                 </form>
             </div>
         </div>

@@ -14,13 +14,11 @@ legal property boundaries. Screening results are review priorities, not
 encroachment verdicts.
 """
 import json
-from pathlib import Path
 
 from flask import (Blueprint, abort, current_app, flash, redirect,
                    render_template, request, url_for)
 from flask_login import current_user, login_required
 
-from config import BASE_DIR
 from database.db import db
 from database.models import (AnalysisResult, BoundaryRecord, LandImage,
                              LandParcel, ReviewRecord)
@@ -28,10 +26,11 @@ from modules.boundary_detection import annotate_candidates, detect_candidate_bou
 from modules.boundaries import (BoundaryError, compare_polygons,
                                 geojson_from_coords, parse_geojson, parse_kml,
                                 polygon_to_geojson, screen_encroachment)
-from modules.preprocessing import decode_bytes, load_stored
+from modules.preprocessing import ImageError, decode_bytes
 from modules.priority import compute_priority
+from modules.storage import StorageError
 from routes.helpers import get_parcel_or_denied, scope_parcels
-from routes.uploads import UploadError
+from routes.uploads import UploadError, generate_stored_name
 
 boundaries_bp = Blueprint("boundaries", __name__, url_prefix="/boundaries")
 
@@ -53,7 +52,7 @@ def store_boundary_file(parcel, file_input):
     if len(data) > MAX_BOUNDARY_BYTES:
         raise UploadError("Boundary file is larger than the 8 MB limit.")
 
-    text = data.decode("utf-8", errors="replace")
+    text = data.decode("utf-8")
     if ext == "kml":
         polygons, crs_name = parse_kml(text)
     else:
@@ -61,16 +60,15 @@ def store_boundary_file(parcel, file_input):
     if len(polygons) != 1:
         raise BoundaryError("Please provide exactly one polygon.")
 
-    folder = Path(current_app.config["BOUNDARY_FOLDER"])
-    # Never trust the raw filename for the path; only the (validated) extension
-    # survives. Strip everything but alphanumerics from the stem.
-    safe_stem = "".join(ch for ch in filename.rsplit(".", 1)[0].lower()
-                        if ch.isalnum())[:40] or "boundary"
-    stored = folder / f"parcel_{parcel.id}_{safe_stem}.{ext}"
-    stored.write_text(text, encoding="utf-8")
+    storage_key = f"uploads/boundaries/parcel_{parcel.id}_{generate_stored_name(ext)}"
+    current_app.extensions["geosage_storage"].save_bytes(
+        storage_key, text.encode("utf-8"),
+        "application/vnd.google-earth.kml+xml" if ext == "kml"
+        else "application/geo+json",
+    )
 
     record = BoundaryRecord(
-        parcel=parcel, boundary_file=stored.relative_to(BASE_DIR).as_posix(),
+        parcel=parcel, boundary_file=storage_key,
         geometry_type="Polygon", coordinate_reference_system=crs_name,
         source="upload", space="geographic", label=f"Uploaded boundary ({ext.upper()})",
         geometry_json=json.dumps([[float(x), float(y)]
@@ -109,7 +107,7 @@ def upload():
         flash("Boundary uploaded and validated (WGS84 geographic coordinates).",
               "success")
         return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))
-    except (UploadError, BoundaryError, UnicodeDecodeError) as exc:
+    except (UploadError, BoundaryError, UnicodeDecodeError, StorageError) as exc:
         db.session.rollback()
         flash(str(exc), "danger")
         return redirect(url_for("boundaries.index"))
@@ -125,9 +123,17 @@ def parcel_view(parcel_id):
               .order_by(LandImage.id.desc()).all())
     # latest comparison, if any
     latest = next((r for r in records if r.comparison_json), None)
-    comparison = json.loads(latest.comparison_json) if latest else None
+    comparison_error = None
+    try:
+        comparison = json.loads(latest.comparison_json) if latest else None
+    except json.JSONDecodeError:
+        current_app.logger.warning(
+            "Invalid comparison data for boundary record %s", latest.id)
+        comparison = None
+        comparison_error = "The stored comparison result could not be read."
     return render_template("boundaries/parcel.html", parcel=parcel,
-                           records=records, images=images, comparison=comparison)
+                           records=records, images=images, comparison=comparison,
+                           comparison_error=comparison_error)
 
 
 @boundaries_bp.route("/parcel/<int:parcel_id>/draw", methods=["POST"])
@@ -171,7 +177,16 @@ def detect(parcel_id):
         return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))
 
     from modules.preprocessing import load_stored
-    bgr = load_stored(str(Path(BASE_DIR) / image.image_path))
+    try:
+        image_bytes = current_app.extensions["geosage_storage"].read_bytes(
+            image.image_path)
+        bgr = decode_bytes(image_bytes)
+    except (FileNotFoundError, StorageError, ImageError):
+        current_app.logger.exception("Boundary image retrieval failed for image %s",
+                                     image.id)
+        flash("The selected image is temporarily unavailable in configured storage.",
+              "danger")
+        return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))
     candidates = detect_candidate_boundaries(bgr)
     if not candidates:
         flash("No candidate boundary features were detected in that image.",
@@ -197,6 +212,8 @@ def delete_record(record_id):
     if record is None:
         abort(404)
     parcel = get_parcel_or_denied(record.parcel_id)
+    if record.boundary_file:
+        current_app.extensions["geosage_storage"].delete(record.boundary_file)
     db.session.delete(record)
     db.session.commit()
     flash("Boundary record deleted.", "info")
@@ -213,12 +230,13 @@ def record_geojson(record_id):
     get_parcel_or_denied(record.parcel_id)
     try:
         coords = json.loads(record.geometry_json or "[]")
-    except json.JSONDecodeError:
+        polygon = geojson_from_coords(coords, space=record.space)
+        geometry = json.loads(polygon_to_geojson(polygon))
+    except (json.JSONDecodeError, BoundaryError, ValueError, TypeError):
         abort(404)
-    ring = coords + [coords[0]] if coords else []
     return {
         "type": "Feature",
-        "geometry": {"type": "Polygon", "coordinates": [ring]},
+        "geometry": geometry,
         "properties": {"label": record.label, "space": record.space,
                        "source": record.source},
     }
@@ -254,7 +272,7 @@ def compare(parcel_id):
         return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))
 
     metrics = compare_polygons(poly_a, poly_b, space=recorded.space)
-    screening = screen_encroachment(poly_a, poly_b)
+    screening = screen_encroachment(poly_a, poly_b, space=recorded.space)
     result = {**metrics, **screening}
 
     candidate.comparison_json = json.dumps(result)
@@ -284,7 +302,18 @@ def compare(parcel_id):
             "outside_share": screening["outside_share"],
             "missing_share": screening["missing_share"],
             "displacement": screening["displacement"],
-            "unit": result.get("unit"),
+            "overlap_in_recorded": result.get("overlap_in_recorded"),
+            "overlap_in_candidate": result.get("overlap_in_candidate"),
+            "unit": result.get("distance_unit", result.get("unit")),
+            "area_unit": result.get("area_unit"),
+            "area_difference": result.get("area_difference"),
+            "area_a_m2": result.get("area_a_m2"),
+            "area_b_m2": result.get("area_b_m2"),
+            "area_difference_m2": result.get("area_difference_m2"),
+            "projected_epsg": result.get("projected_epsg"),
+            "area_a": poly_a.area if recorded.space == "image" else None,
+            "area_b": poly_b.area if recorded.space == "image" else None,
+            "projected_epsg": result.get("projected_epsg"),
             "note": screening["note"],
             "priority_breakdown": breakdown,
         })

@@ -10,7 +10,7 @@ from flask_login import current_user
 from sqlalchemy import inspect as sql_inspect
 
 from database.db import db
-from database.models import AnalysisResult, LandParcel, User
+from database.models import AnalysisResult, LandParcel, ReviewRecord, User
 
 
 def is_admin():
@@ -47,6 +47,21 @@ def get_analysis_or_denied(analysis_id):
 def can_review():
     """Only administrators record verification decisions (Stage 6)."""
     return is_admin()
+
+
+def latest_review_records(analysis_ids):
+    """Return one latest audit record per analysis, ordered by timestamp then id."""
+    ids = set(analysis_ids)
+    if not ids:
+        return {}
+    records = (db.session.query(ReviewRecord)
+               .filter(ReviewRecord.analysis_id.in_(ids))
+               .order_by(ReviewRecord.reviewed_at.desc(), ReviewRecord.id.desc())
+               .all())
+    latest = {}
+    for record in records:
+        latest.setdefault(record.analysis_id, record)
+    return latest
 
 
 def all_users():

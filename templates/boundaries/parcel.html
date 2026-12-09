@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Parcel Boundary{% endblock %}
 {% block page_title %}{{ parcel.parcel_name }} - Boundaries{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
 {% block content %}
 <div class="row g-4">
     <div class="col-lg-6">
@@ -9,9 +12,14 @@
             <div class="card-body">
                 <ul class="list-group list-group-flush bg-dark">
                     {% for r in records %}
-                    <li class="list-group-item bg-dark text-light border-secondary d-flex justify-content-between align-items-center">
+                    <li class="list-group-item bg-dark text-light border-secondary d-flex justify-content-between align-items-center"
+                        data-boundary-geojson="{{ url_for('boundaries.record_geojson', record_id=r.id) }}"
+                        data-record-id="{{ r.id }}" data-space="{{ r.space }}"
+                        data-label="{{ r.label or ('Boundary #' ~ r.id) }}">
                         <div>
-                            <strong>{{ r.label or r.boundary_file }}</strong> <span class="badge bg-secondary">{{ r.source }}</span>
+                            <strong>{{ r.label or r.boundary_file or ('Boundary #' ~ r.id) }}</strong>
+                            <span class="badge bg-secondary">{{ r.source }}</span>
+                            <span class="badge-neutral">{{ r.space }} coordinates</span>
                         </div>
                         <form action="{{ url_for('boundaries.delete_record', record_id=r.id) }}" method="POST" class="d-inline">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -22,12 +30,26 @@
                 </ul>
             </div>
         </div>
+        <div class="card bg-gs-card border-gs mb-4">
+            <div class="card-header border-gs">Geographic Boundary Outlines</div>
+            <div class="card-body">
+                <p class="small text-muted">Saved WGS84 outlines only; this offline view has no basemap and is not a survey map.</p>
+                <div id="boundary-map" role="img" aria-label="Saved geographic boundary outlines"></div>
+                <div id="boundary-map-message" class="small text-muted mt-2" role="status">Loading saved geographic boundaries…</div>
+                <div class="small mt-2">
+                    {% for r in records if r.space == 'image' %}
+                    <div>{{ r.label or ('Boundary #' ~ r.id) }}: image-pixel coordinates; not plotted on the geographic view.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
         <div class="card bg-gs-card border-gs">
             <div class="card-header border-gs">Candidate Detection</div>
             <div class="card-body">
                 <form action="{{ url_for('boundaries.detect', parcel_id=parcel.id) }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <select name="image_id" class="form-select mb-3 bg-dark text-light">
+                        {% if not images %}<option value="">No parcel images available</option>{% endif %}
                         {% for img in images %}
                         <option value="{{ img.id }}">Image #{{ img.id }} ({{ img.image_type }})</option>
                         {% endfor %}
@@ -47,7 +69,7 @@
                         <label class="form-label">Recorded Boundary</label>
                         <select name="recorded_id" class="form-select bg-dark text-light">
                             {% for r in records %}
-                            <option value="{{ r.id }}">{{ r.label }}</option>
+                            <option value="{{ r.id }}">{{ r.label or ('Boundary #' ~ r.id) }} · {{ r.space }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -55,7 +77,7 @@
                         <label class="form-label">Candidate Polygon</label>
                         <select name="candidate_id" class="form-select bg-dark text-light">
                             {% for r in records %}
-                            <option value="{{ r.id }}">{{ r.label }}</option>
+                            <option value="{{ r.id }}">{{ r.label or ('Boundary #' ~ r.id) }} · {{ r.space }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -64,11 +86,82 @@
                 {% if comparison %}
                 <hr class="border-secondary">
                 <h5>Comparison Results</h5>
-                <p>IoU: <strong>{{ comparison.iou }}</strong></p>
-                <p>Screening Priority: <span class="badge bg-danger">{{ comparison.priority }}</span></p>
+                <p>Intersection over Union (IoU): <strong>{{ comparison.iou }}</strong></p>
+                <p>Overlap of recorded boundary: <strong>{{ '%.1f%%'|format(comparison.overlap_in_recorded * 100) if comparison.overlap_in_recorded is defined and comparison.overlap_in_recorded is not none else 'Not available' }}</strong></p>
+                <p>Overlap of candidate boundary: <strong>{{ '%.1f%%'|format(comparison.overlap_in_candidate * 100) if comparison.overlap_in_candidate is defined and comparison.overlap_in_candidate is not none else 'Not available' }}</strong></p>
+                <p>Recorded / candidate area:
+                    <strong>
+                    {% if comparison.area_a_m2 is defined and comparison.area_a_m2 is not none %}{{ '%.2f'|format(comparison.area_a_m2) }} / {{ '%.2f'|format(comparison.area_b_m2) }} m²
+                    {% elif comparison.area_a is defined and comparison.area_a is not none %}{{ '%.2f'|format(comparison.area_a) }} / {{ '%.2f'|format(comparison.area_b) }} px²
+                    {% else %}Not available{% endif %}
+                    </strong>
+                </p>
+                <p>Area difference: <strong>
+                    {% if comparison.area_difference_m2 is defined and comparison.area_difference_m2 is not none %}{{ '%.2f'|format(comparison.area_difference_m2) }} m²
+                    {% elif comparison.area_difference is defined and comparison.area_difference is not none %}{{ '%.2f'|format(comparison.area_difference) }} {{ comparison.area_unit or 'px²' }}
+                    {% else %}Not available{% endif %}
+                </strong></p>
+                <p>Boundary displacement: <strong>{% if comparison.boundary_distance is defined and comparison.boundary_distance is not none %}{{ comparison.boundary_distance }} {{ comparison.distance_unit or comparison.unit or '' }}{% else %}Not available{% endif %}</strong></p>
+                {% if comparison.projected_epsg %}<p>Metric projection: EPSG:{{ comparison.projected_epsg }}</p>{% endif %}
+                <p>Screening priority: <span class="badge-{{ comparison.priority }}">{{ comparison.priority|capitalize }}</span></p>
+                <p class="small text-muted">{{ comparison.note }} Potential discrepancy only; not a confirmed encroachment.</p>
                 {% endif %}
+                {% if comparison_error %}<div class="alert alert-warning">{{ comparison_error }}</div>{% endif %}
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script>
+(() => {
+  const mapElement = document.getElementById("boundary-map");
+  const message = document.getElementById("boundary-map-message");
+  const records = Array.from(document.querySelectorAll("[data-boundary-geojson]"));
+  const geographicRecords = records.filter((record) => record.dataset.space === "geographic");
+  if (!geographicRecords.length) {
+    message.textContent = "No geographic boundary records are available for this parcel.";
+    mapElement.hidden = true;
+    return;
+  }
+  if (!window.L) {
+    message.textContent = "Boundary map viewer is unavailable; saved records remain listed above.";
+    return;
+  }
+
+  const map = L.map(mapElement, { attributionControl: false });
+  const bounds = L.latLngBounds([]);
+  let drawn = 0;
+  const colors = ["#087c86", "#b42318", "#157a45", "#8d6700"];
+  Promise.all(geographicRecords.map(async (record, index) => {
+    const response = await fetch(record.dataset.boundaryGeojson, {
+      headers: { Accept: "application/geo+json, application/json" }
+    });
+    if (!response.ok) throw new Error(`Boundary #${record.dataset.recordId} could not be loaded.`);
+    const feature = await response.json();
+    const layer = L.geoJSON(feature, {
+      style: { color: colors[index % colors.length], fillOpacity: .12, weight: 3 }
+    }).addTo(map);
+    if (layer.getBounds().isValid()) {
+      bounds.extend(layer.getBounds());
+      drawn += 1;
+    }
+    const popup = document.createElement("span");
+    popup.textContent = record.dataset.label;
+    layer.bindPopup(popup);
+  })).then(() => {
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [24, 24] });
+      window.setTimeout(() => map.invalidateSize(), 100);
+      message.textContent = `${drawn} geographic boundary outline(s) shown. These are stored geometries, not independently verified property lines.`;
+    } else {
+      mapElement.hidden = true;
+      message.textContent = "No valid geographic boundary coordinates were found.";
+    }
+  }).catch((error) => {
+    message.textContent = error.message || "Some geographic boundary records could not be displayed.";
+  });
+})();
+</script>
 {% endblock %}

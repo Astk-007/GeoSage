@@ -67,8 +67,10 @@ class Config:
     AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
     AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
     AWS_S3_BUCKET = os.environ.get("AWS_S3_BUCKET")
-    # For Cloudflare R2, use S3-compatible endpoint
+    AWS_SESSION_TOKEN = os.environ.get("AWS_SESSION_TOKEN")
+    # For Cloudflare R2, use the account-specific S3-compatible endpoint.
     S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
+    S3_PUBLIC_BASE_URL = os.environ.get("S3_PUBLIC_BASE_URL")
 
 
 class DevelopmentConfig(Config):
@@ -89,7 +91,7 @@ class ProductionConfig(Config):
     """Deployment profile - debugger disabled, secure defaults."""
     DEBUG = False
     TESTING = False
-    # Ensure SECRET_KEY is set via environment in production
+    SECRET_KEY = os.environ.get("SECRET_KEY")
     SEED_DEMO_USERS = False  # Don't auto-create demo accounts in production
 
 

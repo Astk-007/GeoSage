@@ -1,69 +1,231 @@
 {% extends "base.html" %}
-{% block title %}New Analysis{% endblock %}
-{% block page_title %}Run AI Image Comparison{% endblock %}
+{% block title %}Image Comparison{% endblock %}
+{% block page_title %}Compare Images{% endblock %}
 {% block content %}
-<div class="row g-4">
-  <div class="col-lg-8">
-    <div class="card bg-gs-card border-gs">
-      <div class="card-body p-4">
-        <form method="POST" enctype="multipart/form-data">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-          <div class="mb-3">
-            <label class="form-label text-gs">Select Land Parcel</label>
-            <select name="parcel_id" class="form-select bg-dark text-light border-gs" required>
-              <option value="">Choose parcel...</option>
-              {% for p in parcels %}
-              <option value="{{ p.id }}" {% if selected_parcel == p.id %}selected{% endif %}>{{ p.parcel_name }} {% if p.location %}({{ p.location }}){% endif %}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="row g-3 mb-3">
-            <div class="col-md-6">
-              <label class="form-label text-gs">Previous Image (Old)</label>
-              <input type="file" name="old_image" class="form-control bg-dark text-light border-gs">
-              <div class="form-text text-muted">Upload JPG, PNG, TIFF</div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label text-gs">Capture Date (Old)</label>
-              <input type="date" name="old_image_date" class="form-control bg-dark text-light border-gs">
-            </div>
-          </div>
-
-          <div class="row g-3 mb-3">
-            <div class="col-md-6">
-              <label class="form-label text-gs">Recent Image (Current)</label>
-              <input type="file" name="new_image" class="form-control bg-dark text-light border-gs">
-              <div class="form-text text-muted">Upload JPG, PNG, TIFF</div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label text-gs">Capture Date (Recent)</label>
-              <input type="date" name="new_image_date" class="form-control bg-dark text-light border-gs">
-            </div>
-          </div>
-
-          <div class="mb-4">
-            <label class="form-label text-gs">Optional Boundary File (GeoJSON / KML)</label>
-            <input type="file" name="boundary_file" class="form-control bg-dark text-light border-gs">
-          </div>
-
-          <button type="submit" class="btn btn-success"><i class="bi bi-play-fill"></i> Run Analysis Pipeline</button>
-        </form>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-4">
-    <div class="card bg-gs-card border-gs">
-      <div class="card-body">
-        <h5 class="text-gs">Pipeline Workflow</h5>
-        <p class="small text-muted">GeoSage performs real computer vision registration (ORB + RANSAC) and computes visual change percentage over the valid overlap.</p>
-        <hr class="border-secondary">
-        <div class="small text-muted">
-          <i class="bi bi-info-circle text-info"></i> All outputs are preliminary screening aids and require human verification.
-        </div>
-      </div>
-    </div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <h2 class="h4 mb-1">Old versus recent image analysis</h2>
+    <p class="text-muted mb-0">Select saved parcel captures or upload new ones. Measurements are produced only when the images register successfully.</p>
   </div>
 </div>
+<div class="row g-4">
+  <div class="col-xl-8">
+    <section class="card-gs">
+      <div class="card-body-gs">
+        <form id="analysis-form" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-4">
+            <label class="form-label" for="parcel_id">Land parcel</label>
+            <select id="parcel_id" name="parcel_id" class="form-select" required>
+              <option value="">Choose parcel...</option>
+              {% for parcel in parcels %}
+              <option value="{{ parcel.id }}" {% if selected_parcel == parcel.id %}selected{% endif %}>{{ parcel.parcel_name }}{% if parcel.location %} — {{ parcel.location }}{% endif %}</option>
+              {% endfor %}
+            </select>
+            {% if not parcels %}<div class="form-text">Create a parcel before starting an image comparison.</div>{% endif %}
+          </div>
+
+          <div class="compare-grid mb-4">
+            <section class="compare-panel">
+              <div class="compare-panel-heading"><span class="capture-label">PREVIOUS CAPTURE</span><strong>Old image</strong></div>
+              <label class="form-label" for="old_image_id">Saved image</label>
+              <select id="old_image_id" name="old_image_id" class="form-select image-choice">
+                <option value="">Select a saved previous image...</option>
+              </select>
+              <div class="image-preview mt-3" id="old-preview">
+                <div class="empty-state py-4">Select a parcel image to preview it.</div>
+              </div>
+              <label class="form-label mt-3" for="old_image">Or upload previous image</label>
+              <input id="old_image" type="file" name="old_image" class="form-control" accept=".jpg,.jpeg,.png,.tif,.tiff">
+              <label class="form-label mt-3" for="old_image_date">Capture date (optional)</label>
+              <input id="old_image_date" type="date" name="old_image_date" class="form-control">
+            </section>
+
+            <section class="compare-panel">
+              <div class="compare-panel-heading"><span class="capture-label">RECENT CAPTURE</span><strong>Recent image</strong></div>
+              <label class="form-label" for="new_image_id">Saved image</label>
+              <select id="new_image_id" name="new_image_id" class="form-select image-choice">
+                <option value="">Select a saved recent image...</option>
+              </select>
+              <div class="image-preview mt-3" id="new-preview">
+                <div class="empty-state py-4">Select a parcel image to preview it.</div>
+              </div>
+              <label class="form-label mt-3" for="new_image">Or upload recent image</label>
+              <input id="new_image" type="file" name="new_image" class="form-control" accept=".jpg,.jpeg,.png,.tif,.tiff">
+              <label class="form-label mt-3" for="new_image_date">Capture date (optional)</label>
+              <input id="new_image_date" type="date" name="new_image_date" class="form-control">
+            </section>
+          </div>
+
+          <details class="mb-4">
+            <summary class="form-label">Optional boundary file (GeoJSON / KML)</summary>
+            <div class="mt-2">
+              <input type="file" name="boundary_file" class="form-control" accept=".geojson,.json,.kml">
+              <div class="form-text">Boundary comparison is a separate screening step; no legal conclusion is inferred.</div>
+            </div>
+          </details>
+
+          <div id="processing-status" class="alert alert-info d-flex align-items-center gap-2" role="status" aria-live="polite" hidden>
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <span>Processing images. Registration and change detection are running; please keep this page open.</span>
+          </div>
+          <button id="run-analysis" type="submit" class="btn btn-gs" {% if not parcels %}disabled{% endif %}>
+            <i class="bi bi-play-fill"></i> Run image comparison
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-4">
+    <aside class="card-gs">
+      <div class="card-header-gs"><h5><i class="bi bi-info-circle"></i> What this run reports</h5></div>
+      <div class="card-body-gs">
+        <ul class="small text-muted mb-0">
+          <li class="mb-2">Image registration status and measured alignment diagnostics.</li>
+          <li class="mb-2">Visual pixel changes within the valid overlapping area.</li>
+          <li class="mb-2">Pixel area and percentage only; geographic area requires valid scale metadata.</li>
+          <li>Failed comparisons are stored with their error and do not display fabricated measurements.</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const parcelSelect = document.getElementById("parcel_id");
+  const imageSelects = {
+    old: document.getElementById("old_image_id"),
+    recent: document.getElementById("new_image_id")
+  };
+  const previews = {
+    old: document.getElementById("old-preview"),
+    recent: document.getElementById("new-preview")
+  };
+  const uploadInputs = {
+    old: document.getElementById("old_image"),
+    recent: document.getElementById("new_image")
+  };
+  const dateInputs = {
+    old: document.getElementById("old_image_date"),
+    recent: document.getElementById("new_image_date")
+  };
+  const previewObjectUrls = { old: null, recent: null };
+  let parcelImages = [];
+  function clearPreviewObjectUrl(side) {
+    if (previewObjectUrls[side]) {
+      URL.revokeObjectURL(previewObjectUrls[side]);
+      previewObjectUrls[side] = null;
+    }
+  }
+  function showPreview(side, image) {
+    const panel = previews[side];
+    panel.replaceChildren();
+    if (!image) {
+      panel.innerHTML = '<div class="empty-state py-4">No image selected.</div>';
+      return;
+    }
+    const img = document.createElement("img");
+    img.className = "comparison-preview-image";
+    img.src = image.url;
+    img.alt = `${side === "old" ? "Previous" : "Recent"} image preview`;
+    panel.appendChild(img);
+    const details = document.createElement("div");
+    details.className = "small text-muted p-2";
+    const metadata = image.metadata || {};
+    details.textContent = [
+      image.date ? `Capture date: ${image.date}` : "Capture date not recorded",
+      metadata.width && metadata.height ? `${metadata.width} × ${metadata.height} px` : "",
+      metadata.format || "",
+      metadata.file_size_bytes ? `${(metadata.file_size_bytes / 1048576).toFixed(2)} MB` : ""
+    ].filter(Boolean).join(" · ");
+    panel.appendChild(details);
+  }
+
+  function populateSelect(side) {
+    const select = imageSelects[side];
+    const selected = select.value;
+    select.replaceChildren(new Option(`Select a saved ${side} image...`, ""));
+    const allowed = parcelImages.filter((image) =>
+      image.type === side || image.type === "extra"
+    );
+    allowed.forEach((image) => {
+      const label = `${image.type === "extra" ? "Additional" : side === "old" ? "Previous" : "Recent"} · ${image.date || "date unknown"} · image #${image.id}`;
+      select.add(new Option(label, image.id));
+    });
+    if (allowed.some((image) => String(image.id) === selected)) select.value = selected;
+    select.dispatchEvent(new Event("change"));
+  }
+
+  async function loadImages() {
+    const parcelId = parcelSelect.value;
+    parcelImages = [];
+    Object.values(imageSelects).forEach((select) => {
+      select.replaceChildren(new Option("Select a parcel first...", ""));
+      select.value = "";
+    });
+    Object.keys(previews).forEach((side) => showPreview(side, null));
+    if (!parcelId) return;
+    Object.values(imageSelects).forEach((select) => {
+      select.replaceChildren(new Option("Loading saved images...", ""));
+    });
+    try {
+      const response = await fetch(`/analysis/api/parcels/${encodeURIComponent(parcelId)}/images`, {
+        headers: { "Accept": "application/json" }
+      });
+      const data = response.headers.get("content-type")?.includes("application/json")
+        ? await response.json()
+        : {};
+      if (!response.ok) throw new Error(data.error || `Could not load images (${response.status}).`);
+      if (!Array.isArray(data.images)) throw new Error("The image list response was invalid.");
+      parcelImages = data.images || [];
+      populateSelect("old");
+      populateSelect("recent");
+    } catch (error) {
+      Object.values(imageSelects).forEach((select) => {
+        select.replaceChildren(new Option("Saved images could not be loaded", ""));
+      });
+      GeoSage.toast(error.message || "Could not load parcel images.", "danger");
+    }
+  }
+
+  Object.entries(imageSelects).forEach(([side, select]) => {
+    select.addEventListener("change", () => {
+      const selected = parcelImages.find((image) => String(image.id) === select.value);
+      if (selected) {
+        clearPreviewObjectUrl(side);
+        uploadInputs[side].value = "";
+        dateInputs[side].value = selected.date || "";
+        showPreview(side, selected);
+      } else {
+        clearPreviewObjectUrl(side);
+        showPreview(side, null);
+      }
+    });
+    uploadInputs[side].addEventListener("change", () => {
+      const file = uploadInputs[side].files[0];
+      if (!file) return;
+      select.value = "";
+      clearPreviewObjectUrl(side);
+      const localUrl = URL.createObjectURL(file);
+      previewObjectUrls[side] = localUrl;
+      showPreview(side, {
+        url: localUrl,
+        date: dateInputs[side].value || null,
+        metadata: { file_size_bytes: file.size, format: file.type || file.name.split(".").pop().toUpperCase() }
+      });
+    });
+  });
+  parcelSelect.addEventListener("change", loadImages);
+  if (parcelSelect.value) loadImages();
+
+  document.getElementById("analysis-form").addEventListener("submit", () => {
+    const button = document.getElementById("run-analysis");
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Processing images...';
+    document.getElementById("processing-status").hidden = false;
+  });
+})();
+</script>
 {% endblock %}

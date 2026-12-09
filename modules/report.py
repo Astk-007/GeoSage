@@ -7,10 +7,12 @@ section says so explicitly instead of fabricating data. The mandatory
 verification disclaimer appears on the cover and in the footer.
 """
 import json
+import logging
 from datetime import datetime
 from io import BytesIO
-from pathlib import Path
+from xml.sax.saxutils import escape
 
+from flask import current_app
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -19,10 +21,13 @@ from reportlab.platypus import (Image as RLImage, KeepTogether, PageBreak,
                                 Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
 
+from modules.storage import StorageError
+
 BRAND_NAVY = colors.HexColor("#0d1b2a")
 BRAND_GREEN = colors.HexColor("#1fbf75")
 BRAND_CYAN = colors.HexColor("#38c6d9")
 BRAND_GREY = colors.HexColor("#5a6b7b")
+logger = logging.getLogger(__name__)
 
 PRIORITY_LABELS = {
     "low": "Low", "medium": "Medium", "high": "High",
@@ -52,6 +57,11 @@ def _artifact_table(analysis, artifact_keys):
     """2x3 grid of artifact images with captions (missing -> notice)."""
     styles = _styles()
     cells, captions = [], []
+    try:
+        artifacts = json.loads(analysis.artifacts or "{}")
+    except json.JSONDecodeError:
+        logger.warning("Invalid artifact metadata for analysis %s", analysis.id)
+        artifacts = {}
     captions_map = {
         "side_by_side": "Previous vs registered recent image",
         "difference": "Difference visualisation (Jet)",
@@ -61,15 +71,14 @@ def _artifact_table(analysis, artifact_keys):
         "registered": "Registered recent image",
     }
     for key in artifact_keys:
-        path = json.loads(analysis.artifacts or "{}").get(key)
+        storage_key = artifacts.get(key)
         caption = Paragraph(captions_map.get(key, key), styles["SmallGrey"])
-        if path and (Path(__name__).parent if False else True):
-            full = Path(__file__).resolve().parent.parent / path
-            if full.is_file():
-                img = RLImage(str(full), width=5.4 * cm, height=3.8 * cm,
-                              kind="proportional")
-                cells.append([img, caption])
-                continue
+        image_data = _read_stored_file(storage_key) if storage_key else None
+        if image_data:
+            img = RLImage(BytesIO(image_data), width=5.4 * cm, height=3.8 * cm,
+                          kind="proportional")
+            cells.append([img, caption])
+            continue
         cells.append([Paragraph("Not available for this analysis.",
                                 styles["SmallGrey"]), caption])
     rows = []
@@ -88,6 +97,68 @@ def _artifact_table(analysis, artifact_keys):
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
     return table
+
+
+def _read_image_metadata(image):
+    try:
+        return json.loads(image.image_metadata or "{}")
+    except json.JSONDecodeError:
+        logger.warning("Invalid image metadata for image %s", image.id)
+        return {}
+
+
+def _read_stored_file(key):
+    """Best-effort report image retrieval; missing media does not block a PDF."""
+    try:
+        return current_app.extensions["geosage_storage"].read_bytes(key)
+    except FileNotFoundError:
+        logger.info("Report media is missing for storage key %s", key)
+    except StorageError:
+        logger.warning("Report media retrieval failed for storage key %s", key,
+                       exc_info=True)
+    return None
+
+
+def _source_image_table(analysis, styles):
+    """Include actual old/recent captures and their stored metadata."""
+    cells = []
+    for image, label in ((analysis.old_image, "Previous capture"),
+                         (analysis.new_image, "Recent capture")):
+        metadata = _read_image_metadata(image)
+        image_data = _read_stored_file(image.image_path)
+        if image_data:
+            image_flow = RLImage(BytesIO(image_data), width=7.6 * cm, height=4.5 * cm,
+                                 kind="proportional")
+        else:
+            image_flow = Paragraph(
+                "Original image file is not available in configured storage.",
+                styles["SmallGrey"])
+        detail = (
+            f"<b>{label}</b><br/>Capture date: {image.image_date or 'Not recorded'}"
+            f"<br/>Image type: {image.image_type}"
+        )
+        if metadata:
+            detail += (
+                f"<br/>Dimensions: {metadata.get('width', '—')} × "
+                f"{metadata.get('height', '—')} px"
+                f"<br/>Format: {escape(str(metadata.get('format', '—')))}"
+                f"<br/>File size: "
+                f"{(metadata.get('file_size_bytes', 0) / 1048576):.2f} MB"
+                if metadata.get("file_size_bytes") is not None else ""
+            )
+            if metadata.get("exif_datetime"):
+                detail += f"<br/>EXIF capture: {escape(str(metadata['exif_datetime']))}"
+        cells.append([image_flow, Paragraph(detail, styles["SmallGrey"])])
+    return Table(
+        [[cells[0][0], cells[1][0]], [cells[0][1], cells[1][1]]],
+        colWidths=[8.6 * cm, 8.6 * cm],
+        style=TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#dde5ec")),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ]),
+    )
 
 
 def _kv_table(pairs):
@@ -134,6 +205,8 @@ def _cover(analysis, parcel):
         ("Analysis ID", analysis.id),
         ("Analysis date", (analysis.analysis_date or datetime.now())
          .strftime("%Y-%m-%d %H:%M UTC")),
+        ("Previous image capture date", analysis.old_image.image_date or "Not recorded"),
+        ("Recent image capture date", analysis.new_image.image_date or "Not recorded"),
         ("Generated", datetime.now().strftime("%Y-%m-%d %H:%M")),
         ("Method", analysis.processing_method or "—"),
     ]))
@@ -169,19 +242,32 @@ def generate_report(analysis):
     # --- Images --------------------------------------------------------------
     story.append(Paragraph("1. Image Evidence", styles["H2Brand"]))
     story.append(Spacer(1, 6))
+    story.append(_source_image_table(analysis, styles))
+    story.append(Spacer(1, 10))
     story.append(_artifact_table(analysis, ["side_by_side", "difference", "mask",
                                             "heatmap", "overlay", "registered"]))
     story.append(Spacer(1, 14))
 
     # --- Measurements ----------------------------------------------------------
     story.append(Paragraph("2. Measured Results", styles["H2Brand"]))
-    metadata = json.loads(analysis.processing_metadata or "{}")
+    try:
+        metadata = json.loads(analysis.processing_metadata or "{}")
+    except json.JSONDecodeError:
+        logger.warning("Invalid processing metadata for analysis %s", analysis.id)
+        metadata = {}
     registration = metadata.get("registration", {})
     quality = metadata.get("quality", {})
+    change = metadata.get("change") or {}
     story.append(_kv_table([
+        ("Processing status", metadata.get("status", "Not recorded")),
         ("Visual change", (f"{analysis.change_percentage:.2f}% of the valid "
                            "comparison area") if analysis.change_percentage is not None
          else "Not computed (registration failed)"),
+        ("Changed / valid pixels",
+         f"{change['changed_pixels']} / {change['valid_pixels']}"
+         if change.get("changed_pixels") is not None
+         and change.get("valid_pixels") is not None else "Not available"),
+        ("Threshold used", change.get("threshold_used", "Not available")),
         ("Keypoints (prev / recent)",
          f"{registration.get('keypoints_old', '—')} / "
          f"{registration.get('keypoints_new', '—')}"),
@@ -196,6 +282,8 @@ def generate_report(analysis):
          f"{quality.get('new', {}).get('blur_score', '—')}"),
         ("Processing time",
          f"{metadata.get('processing_seconds', '—')} s"),
+        ("Processing note", metadata.get("note") or "None recorded"),
+        ("Comparison error", metadata.get("error") or "None"),
         ("Review priority",
          PRIORITY_LABELS.get(analysis.review_priority,
                              analysis.review_priority or "—")),
@@ -266,7 +354,11 @@ def generate_report(analysis):
 
     # --- Boundary comparison ---------------------------------------------------------
     story.append(Paragraph("5. Boundary Comparison", styles["H2Brand"]))
-    boundary = json.loads(analysis.boundary_summary or "null")
+    try:
+        boundary = json.loads(analysis.boundary_summary or "null")
+    except json.JSONDecodeError:
+        logger.warning("Invalid boundary summary for analysis %s", analysis.id)
+        boundary = None
     if boundary:
         unit = boundary.get("unit", "px")
         story.append(_kv_table([
@@ -276,6 +368,22 @@ def generate_report(analysis):
             ("Recorded area missing from candidate",
              f"{boundary.get('missing_share', 0) * 100:.1f}%"),
             ("Boundary displacement", f"{boundary.get('displacement', '—')} {unit}"),
+            ("Recorded area",
+             f"{boundary.get('area_a_m2'):.2f} m²"
+             if boundary.get("area_a_m2") is not None
+             else (f"{boundary.get('area_a')} px²"
+                   if boundary.get("area_a") is not None else "Not available")),
+            ("Candidate area",
+             f"{boundary.get('area_b_m2'):.2f} m²"
+             if boundary.get("area_b_m2") is not None
+             else (f"{boundary.get('area_b')} px²"
+                   if boundary.get("area_b") is not None else "Not available")),
+            ("Area difference",
+             f"{boundary.get('area_difference_m2'):.2f} m²"
+             if boundary.get("area_difference_m2") is not None
+             else (f"{boundary.get('area_difference')} {boundary.get('area_unit', 'px²')}"
+                   if boundary.get("area_difference") is not None
+                   else "Not available")),
             ("Screening priority", boundary.get("priority", "—").title()),
         ]))
         story.append(Spacer(1, 4))
@@ -354,6 +462,5 @@ def db_landuse(analysis):
 
 
 def db_latest_review(analysis):
-    from database.models import ReviewRecord
-    return analysis.__class__.query.session.query(ReviewRecord).filter_by(
-        analysis_id=analysis.id).order_by(ReviewRecord.reviewed_at.desc()).first()
+    from routes.helpers import latest_review_records
+    return latest_review_records([analysis.id]).get(analysis.id)

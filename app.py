@@ -23,6 +23,7 @@ from flask_wtf import CSRFProtect
 from config import config_by_name
 from database.db import db
 from database.migrations import run_migrations
+from modules.storage import get_storage_backend
 
 csrf = CSRFProtect()
 
@@ -81,10 +82,11 @@ def register_blueprints(app):
     from routes.reviews import reviews_bp
     from routes.reports import reports_bp
     from routes.assistant import assistant_bp
+    from routes.benchmark import benchmark_bp
 
     for blueprint in (main_bp, auth_bp, parcels_bp, media_bp, settings_bp,
                       admin_bp, analysis_bp, boundaries_bp, landuse_bp,
-                      history_bp, reviews_bp, reports_bp, assistant_bp):
+                      history_bp, reviews_bp, reports_bp, assistant_bp, benchmark_bp):
         app.register_blueprint(blueprint)
 
 
@@ -94,7 +96,21 @@ def create_app(config_name=None):
     config_name = config_name or os.environ.get("FLASK_CONFIG", "development")
     app.config.from_object(config_by_name[config_name])
 
+    if config_name == "production":
+        secret_key = app.config.get("SECRET_KEY")
+        if (not isinstance(secret_key, str) or len(secret_key) < 32
+                or secret_key in {
+                    "dev-only-change-me",
+                    "change-this-to-a-long-random-string",
+                }):
+            raise RuntimeError(
+                "Production requires a non-placeholder SECRET_KEY with at "
+                "least 32 characters. Generate one with "
+                "`python -c \"import secrets; print(secrets.token_hex(32))\"`."
+            )
+
     ensure_folders(app)
+    app.extensions["geosage_storage"] = get_storage_backend(app.config)
 
     # --- Extensions ---------------------------------------------------------
     db.init_app(app)

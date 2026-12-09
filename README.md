@@ -8,20 +8,42 @@ GeoSage is an academic engineering mini-project that compares old and recent sat
 
 > ⚠️ **Disclaimer — read before use.** All AI findings produced by GeoSage are *preliminary screening aids only*. They are never legally verified property boundaries and must be confirmed by authorized land surveyors or officials.
 
+The current image comparison uses classical computer vision (ORB/RANSAC
+registration and pixel differencing), land-use proportions are heuristic,
+and the assistant is rule-based. The application does not currently run a
+trained land-change model or automatically acquire satellite imagery.
+
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | **Frontend** | HTML5, CSS3, JavaScript, Bootstrap 5, Leaflet.js, Chart.js |
-| **Backend** | Python 3.13+, Flask v3.0, REST API, SQLAlchemy |
+| **Backend** | Python 3.11 (validated local runtime), Flask, SQLAlchemy |
 | **AI / Computer Vision** | OpenCV, NumPy, Pillow, scikit-image, scikit-learn |
 | **Geospatial** | Shapely, pyproj, rasterio, folium |
 | **Reporting** | ReportLab, Matplotlib |
 | **Security** | Flask-Login, Werkzeug password hashing, CSRF protection |
 
-Everything is free and open source. The application runs fully offline — no paid APIs, no cloud AI services.
+Everything is free and open source. Image analysis and local storage run
+without paid APIs or cloud AI services. OpenStreetMap tiles are an optional
+online basemap; the dashboard keeps parcel geometry visible if tiles fail.
+
+### File storage
+
+Local filesystem storage is the default. Uploads, generated analysis artifacts,
+media retrieval, image comparison, and PDF report images all use the same
+storage interface. For persistent deployments, configure an S3-compatible
+bucket (including Cloudflare R2) using `STORAGE_BACKEND=s3` or `r2`,
+`AWS_S3_BUCKET`, and environment-provided credentials. For R2, also set
+`AWS_REGION=auto` and `S3_ENDPOINT_URL` to the account-specific endpoint. An optional
+`S3_PUBLIC_BASE_URL` is used for generated URLs; otherwise the backend creates
+one-hour presigned URLs. Do not put credentials in source control; see
+`.env.example` for variable names.
 
 ## Quick Start (PowerShell)
+
+For the full operator walkthrough, see [USER_GUIDE.md](USER_GUIDE.md) or the
+downloadable [PDF user guide](outputs/reports/GeoSage_User_Guide.pdf).
 
 ```powershell
 cd path\to\GeoSage
@@ -47,14 +69,20 @@ python app.py
 
 ## Project Status
 
-**✅ ALL 8 STAGES COMPLETE - 38/38 TESTS PASSING**
+**✅ Core local workflows implemented.** The current test count and run
+result are reported in the Testing section below.
 
-GeoSage has been fully implemented according to the original development prompt. The system includes:
+**Latest full-suite run (2026-12-06): 61 passed** on the repository's Python
+3.11 virtual environment. This verifies tested software paths, not field
+accuracy or production-scale reliability.
+
+The application includes the following workflows. Local storage is the
+default; see the storage configuration above for S3/R2 deployments.
 
 ### ✅ Stage 1: Project Foundation
 - Flask application factory with application-factory pattern
 - SQLite database with SQLAlchemy ORM
-- Seven database tables (users, land_parcels, land_images, analysis_results, detected_regions, boundary_records, review_records)
+- Eight database tables (users, land_parcels, land_images, analysis_results, detected_regions, boundary_records, review_records, land_use_observations)
 - Configuration management with environment support
 - Health endpoint and basic homepage
 - All tests passing
@@ -86,7 +114,7 @@ GeoSage has been fully implemented according to the original development prompt.
 - Metric area calculations in projected CRS (never from degrees)
 - Encroachment screening with priority classification
 - Change heatmap generation with green-yellow-red intensity coding
-- Manual boundary drawing with Leaflet integration
+- Boundary drawing API endpoint; no interactive drawing control is exposed in the current UI
 - GIS dashboard with interactive maps and parcel visualization
 
 ### ✅ Stage 5: Land-Use Intelligence, Explainable AI and Risk Analysis
@@ -106,16 +134,15 @@ GeoSage has been fully implemented according to the original development prompt.
 - Professional PDF report generator using ReportLab
 - Complete report sections including images, measurements, explanations
 - Mandatory verification disclaimer prominently displayed
-- Offline smart assistant with retrieval-based responses
+- Offline rule-based assistant using stored analysis values
 - Comprehensive UI/UX with dark theme and professional design
 
 ### ✅ Stage 8: Complete Testing, Documentation and Delivery
-- Full functional testing of entire user workflow
-- Security testing (authentication bypass, unauthorized access)
-- Computer vision validation (identical images, synthetic changes)
-- Performance optimization (image downscaling)
-- Synthetic sample dataset with clear labeling
-- Complete automated test suite (38 tests passing)
+- Automated tests for core user, authorization, processing and storage workflows
+- Synthetic computer-vision checks; these are not field-accuracy validation
+- Image downscaling before feature processing
+- No sample imagery dataset is bundled in this checkout (`sample_data/` is empty)
+- Complete automated test suite (see the current result below)
 - System architecture documentation and diagrams
 - Use-case diagrams and data flow documentation
 - Mini-project report with all required sections
@@ -133,7 +160,7 @@ GeoSage/
 ├── database/                 # SQLAlchemy models + db instance
 │   ├── db.py              # Database connection
 │   ├── migrations.py      # Schema migrations
-│   └── models.py          # All 7 database tables
+│   └── models.py          # All 8 database tables
 ├── modules/                 # Core application modules
 │   ├── preprocessing.py   # Image preprocessing
 │   ├── registration.py    # Image registration
@@ -170,7 +197,7 @@ GeoSage/
 ├── static/                 # Static assets
 ├── uploads/                # Uploaded images
 ├── outputs/                # Generated artifacts
-├── tests/                  # Test suite (38 tests passing)
+├── tests/                  # Pytest suite
 ├── README.md               # Documentation
 └── IMPLEMENTATION_REPORT.md # Implementation details
 ```
@@ -192,9 +219,9 @@ GeoSage/
 - **Explainable Results**: Detailed region explanations with limitations and verification recommendations
 - **Human Verification**: Review workflow with audit trail and role-based access
 - **Professional Reports**: PDF generation with all analysis components
-- **Smart Assistant**: Offline retrieval-based question answering
+- **Smart Assistant**: Offline deterministic rules over stored analysis values
 - **Interactive Dashboard**: GIS with Leaflet integration and real-time statistics
-- **Comprehensive Testing**: 38/38 tests passing covering all functionality
+- **Comprehensive Testing**: See the latest full-suite result below
 
 ## Running the Application
 
@@ -212,17 +239,25 @@ GeoSage/
 .\venv\Scripts\python.exe -m pytest tests -v
 ```
 
-**Current Test Results: 38/38 tests passing**
+**Current Test Results: 61 passed** (2026-12-06). Passing software tests do
+not establish geospatial accuracy or production readiness. See
+[advanced validation evidence](GeoSage_Presentation_Documentation/13_Advanced_Validation.md)
+for synthetic limits and performance measurements.
 
 ## Key Achievements
 
-- ✅ All 8 development stages successfully implemented
-- ✅ Comprehensive test coverage with 100% pass rate
-- ✅ Honest AI algorithms with transparent reporting
+- ✅ Core local workflows implemented and regression-tested
+- ✅ Classical computer-vision methods and limitations documented
 - ✅ Professional user experience with modern UI/UX
 - ✅ Complete documentation and deliverables
-- ✅ Security best practices with comprehensive validation
-- ✅ Production-ready code with modular architecture
+- ✅ Authentication, authorization and CSRF protections covered by tests
+- ✅ Modular architecture; production use still requires deployment hardening
+
+### Storage backend note
+
+The backend name and required bucket are validated at application startup.
+Cloud object operations surface a clear error to the affected workflow rather
+than silently falling back to local storage. Local mode remains the default.
 
 ## Project Impact
 

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}{{ dataset_name }} - Benchmark{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('benchmark.index') }}">Benchmark</a></li>
+            <li class="breadcrumb-item active">{{ dataset_name }}</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0">{{ dataset_name }}</h1>
+        <div>
+            <span class="badge bg-secondary me-2">{{ samples|length }} samples</span>
+            <span class="badge bg-success">{{ splits.train|length }} train / {{ splits.val|length }} val / {{ splits.test|length }} test</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">Samples</h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Sample ID</th>
+                            <th>Parcel</th>
+                            <th>Old Date</th>
+                            <th>Recent Date</th>
+                            <th>CRS</th>
+                            <th>Resolution (m/px)</th>
+                            <th>Split</th>
+                            <th>Ground Truth</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sample in samples %}
+                        <tr>
+                            <td><code>{{ sample.sample_id }}</code></td>
+                            <td>{{ sample.parcel_id or '—' }}</td>
+                            <td>{{ sample.acquisition_date_old or '—' }}</td>
+                            <td>{{ sample.acquisition_date_recent or '—' }}</td>
+                            <td>{{ sample.crs or '—' }}</td>
+                            <td>{{ sample.resolution_m_per_px or '—' }}</td>
+                            <td>
+                                <span class="badge 
+                                    {% if sample.split == 'train' %}bg-primary
+                                    {% elif sample.split == 'val' %}bg-warning
+                                    {% else %}bg-secondary{% endif %}">
+                                    {{ sample.split }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if sample.ground_truth_mask %}
+                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Yes</span>
+                                {% else %}
+                                <span class="badge bg-secondary"><i class="bi bi-x-circle me-1"></i>No</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if sample.ground_truth_mask %}
+                                <a href="#" class="btn btn-sm btn-outline-primary" title="View details">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% if samples|selectattr('ground_truth_mask')|list|length > 0 %}
+    <div class="card mt-4">
+        <div class="card-header">
+            <h5 class="mb-0">Run Evaluation</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">Run the current change detection pipeline against all samples with ground truth in this dataset.</p>
+            <form method="POST" action="{{ url_for('benchmark.evaluate_dataset', dataset_name=dataset_name) }}">
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-play-fill me-1"></i> Run Evaluation
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

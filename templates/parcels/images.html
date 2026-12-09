@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Add parcel image{% endblock %}
+{% block page_title %}Add Image - {{ parcel.parcel_name }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-8">
+    <section class="card-gs">
+      <div class="card-header-gs">
+        <h5><i class="bi bi-image"></i> Add image to parcel history</h5>
+        <a class="btn btn-outline-gs btn-sm" href="{{ url_for('parcels.parcel_detail', parcel_id=parcel.id) }}">Back to parcel</a>
+      </div>
+      <div class="card-body-gs">
+        <p class="text-muted">Images are validated for file type, image content, dimensions, and the 32 MB upload limit.</p>
+        <form method="post" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="image">Image file</label>
+            <input class="form-control" id="image" type="file" name="image"
+                   accept=".jpg,.jpeg,.png,.tif,.tiff" required>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="image_type">Capture type</label>
+              <select class="form-select" id="image_type" name="image_type" required>
+                {% for value, label in image_types.items() %}
+                <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="image_date">Capture date (optional)</label>
+              <input class="form-control" id="image_date" type="date" name="image_date">
+            </div>
+          </div>
+          <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-gs" type="submit">Upload image</button>
+            <a class="btn btn-outline-gs" href="{{ url_for('parcels.parcel_detail', parcel_id=parcel.id) }}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

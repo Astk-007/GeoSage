@@ -55,6 +55,14 @@ def test_valid_image_upload(app, logged_in):
         assert "field" not in img.image_path
 
 
+def test_image_upload_page_supports_get(logged_in):
+    client, parcel_id = logged_in
+    response = client.get(f"/parcels/{parcel_id}/images")
+    assert response.status_code == 200
+    assert b"Add image to parcel history" in response.data
+    assert b"multipart/form-data" in response.data
+
+
 def test_invalid_extension_rejected(logged_in):
     client, parcel_id = logged_in
     response = client.post(f"/parcels/{parcel_id}/images", data={

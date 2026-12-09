@@ -14,7 +14,8 @@ from flask_login import current_user, login_required
 
 from database.db import db
 from database.models import AnalysisResult, ReviewRecord
-from routes.helpers import can_review, get_analysis_or_denied, scope_parcels
+from routes.helpers import (can_review, get_analysis_or_denied,
+                            latest_review_records, scope_parcels)
 
 reviews_bp = Blueprint("reviews", __name__, url_prefix="/reviews")
 
@@ -37,10 +38,7 @@ STATUS_LABELS = {
 
 
 def _latest_status(analysis_id):
-    record = (db.session.query(ReviewRecord)
-              .filter_by(analysis_id=analysis_id)
-              .order_by(ReviewRecord.reviewed_at.desc(), ReviewRecord.id.desc())
-              .first())
+    record = latest_review_records([analysis_id]).get(analysis_id)
     return record.review_status if record else None
 
 
@@ -53,10 +51,17 @@ def index():
     analyses = (db.session.query(AnalysisResult)
                 .filter(AnalysisResult.parcel_id.in_(ids) if ids else db.false())
                 .order_by(AnalysisResult.analysis_date.desc()).all())
-    queue = [{"analysis": a, "status": _latest_status(a.id),
+    latest = latest_review_records(a.id for a in analyses)
+    queue = [{"analysis": a, "status": latest[a.id].review_status
+              if a.id in latest else None,
               "can_review": can_review()} for a in analyses]
     return render_template("reviews/index.html", queue=queue,
-                           status_labels=STATUS_LABELS)
+                           status_labels=STATUS_LABELS,
+                           status_classes={
+                               ReviewRecord.STATUS_PENDING: "pending",
+                               ReviewRecord.STATUS_VERIFIED: "verified",
+                               ReviewRecord.STATUS_REJECTED: "rejected",
+                           })
 
 
 @reviews_bp.route("/<int:analysis_id>/record", methods=["POST"])
@@ -95,6 +100,6 @@ def audit(analysis_id):
     analysis = get_analysis_or_denied(analysis_id)
     records = (db.session.query(ReviewRecord)
                .filter_by(analysis_id=analysis.id)
-               .order_by(ReviewRecord.reviewed_at.asc()).all())
+               .order_by(ReviewRecord.reviewed_at.asc(), ReviewRecord.id.asc()).all())
     return render_template("reviews/audit.html", analysis=analysis,
                            records=records, status_labels=STATUS_LABELS)

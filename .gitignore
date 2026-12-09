@@ -23,3 +23,15 @@ outputs/**
 Thumbs.db
 .DS_Store
 test-results/
+# Temporary generation files
+model_b64.txt
+pipeline_b64.txt
+pipeline_complete_b64.txt
+append_pipeline.py
+build_pipeline.py
+build_preprocessing.py
+encode_pipeline.py
+final_model_write.py
+final_pipeline_write.py
+gen_pipeline.py
+write_*.py

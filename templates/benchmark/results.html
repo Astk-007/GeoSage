@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}Evaluation Results - {{ dataset_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('benchmark.index') }}">Benchmark</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('benchmark.dataset_detail', dataset_name=dataset_name) }}">{{ dataset_name }}</a></li>
+            <li class="breadcrumb-item active">Results</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0">Evaluation Results</h1>
+        <div class="text-muted small">
+            Dataset: {{ dataset_name }} | Run: {{ timestamp }}
+        </div>
+    </div>
+
+    {% if summary %}
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body text-center">
+                    <h2 class="mb-0">{{ "%.3f"|format(summary.overall_precision) if summary.overall_precision is not none else "N/A" }}</h2>
+                    <small>Precision</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white">
+                <div class="card-body text-center">
+                    <h2 class="mb-0">{{ "%.3f"|format(summary.overall_recall) if summary.overall_recall is not none else "N/A" }}</h2>
+                    <small>Recall</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body text-center">
+                    <h2 class="mb-0">{{ "%.3f"|format(summary.overall_f1) if summary.overall_f1 is not none else "N/A" }}</h2>
+                    <small>F1 Score</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-dark">
+                <div class="card-body text-center">
+                    <h2 class="mb-0">{{ "%.3f"|format(summary.overall_iou) if summary.overall_iou is not none else "N/A" }}</h2>
+                    <small>IoU</small>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Confusion Matrix</h5></div>
+                <div class="card-body text-center">
+                    {% if confusion_img %}
+                    <img src="{{ url_for('static', filename='benchmark_results/' + confusion_img) }}" alt="Confusion Matrix" class="img-fluid" style="max-height: 400px;">
+                    {% else %}
+                    <p class="text-muted">Not available</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Per-Sample Metrics</h5></div>
+                <div class="card-body text-center">
+                    {% if metrics_img %}
+                    <img src="{{ url_for('static', filename='benchmark_results/' + metrics_img) }}" alt="Metrics Comparison" class="img-fluid" style="max-height: 400px;">
+                    {% else %}
+                    <p class="text-muted">Not available</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Predicted vs Ground Truth Change %</h5></div>
+                <div class="card-body text-center">
+                    {% if change_img %}
+                    <img src="{{ url_for('static', filename='benchmark_results/' + change_img) }}" alt="Change Comparison" class="img-fluid" style="max-height: 400px;">
+                    {% else %}
+                    <p class="text-muted">Not available</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% if summary.per_parcel_metrics %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Per-Parcel Metrics</h5></div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th>Parcel ID</th>
+                                    <th>Samples</th>
+                                    <th>Precision</th>
+                                    <th>Recall</th>
+                                    <th>F1</th>
+                                    <th>IoU</th>
+                                    <th>TP</th>
+                                    <th>FP</th>
+                                    <th>FN</th>
+                                    <th>TN</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for pid, metrics in summary.per_parcel_metrics.items() %}
+                                <tr>
+                                    <td>{{ pid }}</td>
+                                    <td>{{ metrics.samples }}</td>
+                                    <td>{{ "%.3f"|format(metrics.precision) if metrics.precision is not none else "N/A" }}</td>
+                                    <td>{{ "%.3f"|format(metrics.recall) if metrics.recall is not none else "N/A" }}</td>
+                                    <td>{{ "%.3f"|format(metrics.f1_score) if metrics.f1_score is not none else "N/A" }}</td>
+                                    <td>{{ "%.3f"|format(metrics.iou) if metrics.iou is not none else "N/A" }}</td>
+                                    <td>{{ metrics.tp }}</td>
+                                    <td>{{ metrics.fp }}</td>
+                                    <td>{{ metrics.fn }}</td>
+                                    <td>{{ metrics.tn }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <div class="card">
+        <div class="card-header"><h5 class="mb-0">Per-Sample Details</h5></div>
+        <div class="card-body">
+            {% if evaluations %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Sample ID</th>
+                            <th>Parcel</th>
+                            <th>Precision</th>
+                            <th>Recall</th>
+                            <th>F1</th>
+                            <th>IoU</th>
+                            <th>Pred. Change %</th>
+                            <th>GT Change %</th>
+                            <th>Alignment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for eval in evaluations %}
+                        <tr>
+                            <td><code>{{ eval.sample_id }}</code></td>
+                            <td>{{ eval.parcel_id or '—' }}</td>
+                            <td>{{ "%.3f"|format(eval.precision) if eval.precision is not none else "N/A" }}</td>
+                            <td>{{ "%.3f"|format(eval.recall) if eval.recall is not none else "N/A" }}</td>
+                            <td>{{ "%.3f"|format(eval.f1_score) if eval.f1_score is not none else "N/A" }}</td>
+                            <td>{{ "%.3f"|format(eval.iou) if eval.iou is not none else "N/A" }}</td>
+                            <td>{{ "%.2f"|format(eval.change_percentage_predicted) }}%</td>
+                            <td>{{ "%.2f"|format(eval.change_percentage_ground_truth) }}%</td>
+                            <td>{{ eval.alignment_method }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-muted text-center py-4">No evaluation results available.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="mt-3">
+        <a href="{{ url_for('benchmark.dataset_detail', dataset_name=dataset_name) }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Back to Dataset
+        </a>
+    </div>
+</div>
+{% endblock %}

@@ -12,8 +12,9 @@ from flask_login import current_user, login_required
 
 from database.db import db
 from database.models import (AnalysisResult, BoundaryRecord, LandImage,
-                             LandParcel, LandUseObservation, ReviewRecord)
-from routes.helpers import get_analysis_or_denied, get_parcel_or_denied, scope_parcels
+                             LandParcel, LandUseObservation)
+from routes.helpers import (get_analysis_or_denied, get_parcel_or_denied,
+                            latest_review_records, scope_parcels)
 
 history_bp = Blueprint("history", __name__, url_prefix="/history")
 
@@ -31,10 +32,9 @@ def index():
         analyses = (db.session.query(AnalysisResult)
                     .filter_by(parcel_id=selected.id)
                     .order_by(AnalysisResult.analysis_date.asc()).all())
+        latest_reviews = latest_review_records(analysis.id for analysis in analyses)
         for analysis in analyses:
-            latest_review = (db.session.query(ReviewRecord)
-                             .filter_by(analysis_id=analysis.id)
-                             .order_by(ReviewRecord.reviewed_at.desc()).first())
+            latest_review = latest_reviews.get(analysis.id)
             landuse_top = (db.session.query(LandUseObservation)
                            .filter_by(analysis_id=analysis.id)
                            .order_by(db.func.abs(LandUseObservation.delta_proportion).desc())

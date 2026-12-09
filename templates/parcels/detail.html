@@ -1,91 +1,135 @@
 {% extends "base.html" %}
-{% block title %}Parcel Detail{% endblock %}
-{% block page_title %}Parcel Detail{% endblock %}
+{% block title %}{{ parcel.parcel_name }}{% endblock %}
+{% block page_title %}Parcel Details{% endblock %}
 {% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <h2 class="h4 mb-1">{{ parcel.parcel_name }}</h2>
+    <div class="text-muted">{{ parcel.location or 'Location not recorded' }}</div>
+    {% if parcel.is_georeferenced %}
+      <div class="small mt-2"><strong>Coordinates:</strong> {{ parcel.latitude|round(5) }}, {{ parcel.longitude|round(5) }} · {{ parcel.coordinate_reference_system or 'CRS not stated' }}</div>
+    {% else %}
+      <div class="small mt-2"><span class="badge-neutral">Not georeferenced</span></div>
+    {% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-gs btn-sm" href="{{ url_for('parcels.edit_parcel', parcel_id=parcel.id) }}">Edit parcel</a>
+    <a class="btn btn-cyan btn-sm" href="{{ url_for('parcels.add_image', parcel_id=parcel.id) }}">Add image</a>
+    <a class="btn btn-gs btn-sm" href="{{ url_for('analysis.new_analysis', parcel_id=parcel.id) }}">Compare images</a>
+    <a class="btn btn-outline-gs btn-sm" href="{{ url_for('boundaries.parcel_view', parcel_id=parcel.id) }}">Manage boundaries</a>
+  </div>
+</div>
+
 <div class="row g-4">
-  <div class="col-lg-7">
-    <div class="card bg-gs-card border-gs p-3">
-      <div class="card-header border-gs">Parcel Details</div>
-      <div class="card-body">
-        <h4>{{ parcel.parcel_name }}</h4>
-        <p>{{ parcel.location or 'No location' }}</p>
-        {% if parcel.is_georeferenced %}
-          <p><strong>Georeferenced:</strong> {{ parcel.latitude|round(5) }}, {{ parcel.longitude|round(5) }}, {{ parcel.coordinate_reference_system or 'CRS not stated' }}</p>
-        {% else %}
-          <p><strong>Not georeferenced.</strong></p>
-        {% endif %}
+  <div class="col-xl-7">
+    <section class="card-gs">
+      <div class="card-header-gs">
+        <h5><i class="bi bi-images"></i> Image history</h5>
+        <span class="badge-neutral">{{ image_entries|length }} image(s)</span>
       </div>
-    </div>
-  </div>
-
-  <div class="col-lg-5">
-    <div class="card card-gs border-gs">
-      <div class="card-header border-gs">Boundary Records</div>
-      <div class="card-body">
-        {% if parcel.boundaries %}
-          <ul class="list-group list-group-flush bg-dark">
-            {% for b in parcel.boundaries %}
-            <li class="list-group-item bg-dark text-border d-flex justify-content-between align-items-center">
-              <div>
-                <strong>{{ b.boundary_file or '—' }}</strong> <span class="badge bg-secondary">{{ b.source }}</span>
+      <div class="card-body-gs">
+        {% if image_entries %}
+        <div class="row g-3">
+          {% for entry in image_entries %}
+          {% set img = entry.image %}
+          {% set metadata = entry.metadata %}
+          <div class="col-md-6">
+            <article class="image-history-card">
+              <a href="{{ url_for('media.serve_image', image_id=img.id) }}" target="_blank" rel="noopener">
+                <img class="image-history-thumb" src="{{ url_for('media.serve_image', image_id=img.id) }}" alt="{{ img.image_type|capitalize }} satellite or drone image">
+              </a>
+              <div class="p-3">
+                <div class="d-flex justify-content-between gap-2">
+                  <strong>{{ img.image_type|capitalize }} capture</strong>
+                  <span class="small text-muted">{{ img.image_date or 'Date not recorded' }}</span>
+                </div>
+                {% if metadata %}
+                <div class="small text-muted mt-2">
+                  {{ metadata.width or '—' }} × {{ metadata.height or '—' }} px
+                  {% if metadata.format %} · {{ metadata.format }}{% endif %}
+                  {% if metadata.file_size_bytes %} · {{ (metadata.file_size_bytes / 1048576)|round(2) }} MB{% endif %}
+                  {% if metadata.exif_datetime %}<br>EXIF capture: {{ metadata.exif_datetime }}{% endif %}
+                </div>
+                {% else %}
+                <div class="small text-muted mt-2">Technical metadata was not stored for this earlier upload.</div>
+                {% endif %}
               </div>
-              <form action="{{ url_for('boundaries.delete_record', record_id=b.id) }}" method="post" class="d-inline">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-              </form>
-            </li>
+            </article>
+          </div>
           {% endfor %}
-          </ul>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-lg-7">
-    <div class="card card-gs border-gs">
-      <div class="card-header border-gs">Image History</div>
-      <div class="card-body">
-        <ul class="list-group list-group-flush bg-dark">
-          {% for img in parcel.images|sortby('created_at', reverse=true) %}
-          <li class="list-group-item list-group-item-action list-group-item-action disabled bg-dark">
-            <div class="d-flex align-items-center">
-              <div>
-                <strong>{{ img.image_type|capitalize }} image</strong>
-              </div>
-              <div class="small text-muted">{{ img.image_date or 'date unknown' }}</span>
-            </div>
-          </li>
-        {% endfor %}
-        </ul>
         {% else %}
-        <p class="small text-muted">No images yet. <a href="/parcels/{{ parcel.id }}/images">Add images</a></li>
+        <div class="empty-state">
+          <i class="bi bi-image"></i>
+          No images have been added to this parcel.
+          <div class="mt-3"><a class="btn btn-cyan btn-sm" href="{{ url_for('parcels.add_image', parcel_id=parcel.id) }}">Upload first image</a></div>
+        </div>
         {% endif %}
-      </ul>
-    </div>
+      </div>
+    </section>
+
+    <section class="card-gs mt-4">
+      <div class="card-header-gs">
+        <h5><i class="bi bi-bounding-box"></i> Boundary records</h5>
+        <a href="{{ url_for('boundaries.parcel_view', parcel_id=parcel.id) }}" class="small">Open boundary tools</a>
+      </div>
+      <div class="card-body-gs">
+        {% if parcel.boundaries %}
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead><tr><th>Boundary</th><th>Source</th><th>Coordinate space</th></tr></thead>
+            <tbody>
+              {% for boundary in parcel.boundaries %}
+              <tr>
+                <td>{{ boundary.label or boundary.boundary_file or 'Unnamed boundary' }}</td>
+                <td>{{ boundary.source|capitalize }}</td>
+                <td>{{ boundary.space|capitalize }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">No boundaries recorded.</p>
+        {% endif %}
+      </div>
+    </section>
   </div>
 
-  <div class="col-lg-7">
-    <div class="card card-gs border-gs">
-      <div class="card-header border-gs">Analyses</div>
-      <div class="card-body">
-        <table class="table table-dark table-striped">
-          <thead><tr><th>#</th><th>Change %</th><th>Priority</th><th>Date</th><th></th></tr></thead>
-          <tbody>
-            {% for a in parcel.analyses|sort(attribute='analysis_date', reverse=true) %}
-            <tr>
-              <td>{{ a.id }}</td>
-              <td>{{ '%.2f'|format(a.change_percentage or 0) }}%</td>
-              <td>{{ a.review_priority }}</td>
-              <td>{{ a.analysis_date.strftime('%Y-%m-%d %H:%M') }}</td>
-              <td><a href="/analysis/{{ a.id }}" class="small">Open</a></td>
-            </tr>
-          {% else %}
-          <tr><td colspan="5" class="text-muted small">No analyses yet. <a href="/analysis/new?parcel_id={{ parcel.id }}">Start analysis</a></li>
-          {% endfor %}
-        </tbody>
-        </table>
+  <div class="col-xl-5">
+    <section class="card-gs">
+      <div class="card-header-gs">
+        <h5><i class="bi bi-activity"></i> Image comparisons</h5>
+        <span class="badge-neutral">{{ parcel.analyses|length }} run(s)</span>
       </div>
-    </div>
+      <div class="card-body-gs">
+        {% if parcel.analyses %}
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead><tr><th>Run</th><th>Change</th><th>Priority</th><th></th></tr></thead>
+            <tbody>
+              {% for analysis in parcel.analyses|sort(attribute='analysis_date', reverse=true) %}
+              <tr>
+                <td>#{{ analysis.id }}<div class="small text-muted">{{ analysis.analysis_date.strftime('%Y-%m-%d %H:%M') }}</div></td>
+                <td>{% if analysis.change_percentage is not none %}{{ '%.2f'|format(analysis.change_percentage) }}%{% else %}Not computed{% endif %}</td>
+                <td><span class="badge-neutral">{{ (analysis.review_priority or '—')|replace('_',' ') }}</span></td>
+                <td><a href="{{ url_for('analysis.analysis_detail', analysis_id=analysis.id) }}">Open</a></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <i class="bi bi-bar-chart"></i>
+          No comparisons yet.
+          {% if image_entries|length >= 2 %}
+          <div class="mt-3"><a class="btn btn-gs btn-sm" href="{{ url_for('analysis.new_analysis', parcel_id=parcel.id) }}">Compare existing images</a></div>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

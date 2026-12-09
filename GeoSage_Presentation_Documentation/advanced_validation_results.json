@@ -1,0 +1,374 @@
+{
+  "synthetic_environment_variations": [
+    {
+      "case": "identical",
+      "synthetic_capture_gap_days": 1,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 0,
+      "false_negative_pixels": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 0,
+      "valid_pixels": 147456,
+      "change_percentage": 0.0,
+      "threshold_used": 25
+    },
+    {
+      "case": "uniform_lighting",
+      "synthetic_capture_gap_days": 30,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 0,
+      "false_negative_pixels": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 0,
+      "valid_pixels": 147456,
+      "change_percentage": 0.0,
+      "threshold_used": 25
+    },
+    {
+      "case": "cloud_coverage_25",
+      "synthetic_capture_gap_days": 90,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 17066,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 17066,
+      "valid_pixels": 147456,
+      "change_percentage": 11.57,
+      "threshold_used": 25
+    },
+    {
+      "case": "cloud_coverage_55",
+      "synthetic_capture_gap_days": 365,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 86943,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 86943,
+      "valid_pixels": 147456,
+      "change_percentage": 58.96,
+      "threshold_used": 26
+    },
+    {
+      "case": "shadow",
+      "synthetic_capture_gap_days": 180,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 17846,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 17846,
+      "valid_pixels": 147456,
+      "change_percentage": 12.1,
+      "threshold_used": 25
+    },
+    {
+      "case": "seasonal_vegetation",
+      "synthetic_capture_gap_days": 365,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 26574,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 26574,
+      "valid_pixels": 147456,
+      "change_percentage": 18.02,
+      "threshold_used": 42
+    },
+    {
+      "case": "resolution_downsample_upscale",
+      "synthetic_capture_gap_days": 730,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 50265,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 50265,
+      "valid_pixels": 147456,
+      "change_percentage": 34.09,
+      "threshold_used": 52
+    },
+    {
+      "case": "sensor_noise",
+      "synthetic_capture_gap_days": 30,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 0,
+      "false_negative_pixels": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 0,
+      "valid_pixels": 147456,
+      "change_percentage": 0.0,
+      "threshold_used": 25
+    },
+    {
+      "case": "jpeg_quality_35",
+      "synthetic_capture_gap_days": 30,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 0,
+      "false_positive_pixels": 29032,
+      "false_negative_pixels": 0,
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "predicted_change_pixels": 29032,
+      "valid_pixels": 147456,
+      "change_percentage": 19.69,
+      "threshold_used": 30
+    },
+    {
+      "case": "known_synthetic_object_change",
+      "synthetic_capture_gap_days": 365,
+      "truth_source": "generated target mask; not human annotation",
+      "true_positive_pixels": 4164,
+      "false_positive_pixels": 17,
+      "false_negative_pixels": 61,
+      "precision": 0.9959339870844296,
+      "recall": 0.9855621301775148,
+      "f1": 0.9907209136331192,
+      "predicted_change_pixels": 4181,
+      "valid_pixels": 147456,
+      "change_percentage": 2.84,
+      "threshold_used": 58
+    }
+  ],
+  "scalability": [
+    {
+      "dimensions_px": [
+        320,
+        320
+      ],
+      "input_format": "PNG",
+      "synthetic_georeference": null,
+      "repetitions": 1,
+      "statuses": [
+        "ok"
+      ],
+      "analysis_metrics": [
+        {
+          "status": "ok",
+          "change_percentage": 0.71,
+          "changed_pixels": 722,
+          "valid_pixels": 102400,
+          "regions": 1,
+          "registration": {
+            "keypoints_old": 3248,
+            "keypoints_new": 3238,
+            "good_matches": 2971,
+            "inliers": 2969,
+            "inlier_ratio": 0.999,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        }
+      ],
+      "elapsed_seconds_each": [
+        2.059
+      ],
+      "elapsed_seconds_total": 2.059,
+      "case": "small",
+      "peak_working_set_bytes": 196599808,
+      "memory_scope": "child-process peak working set, including inputs",
+      "interpretation": "synthetic input; not field or production performance"
+    },
+    {
+      "dimensions_px": [
+        1600,
+        1200
+      ],
+      "input_format": "JPG",
+      "synthetic_georeference": null,
+      "repetitions": 1,
+      "statuses": [
+        "ok"
+      ],
+      "analysis_metrics": [
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13493,
+          "valid_pixels": 1920000,
+          "regions": 1,
+          "registration": {
+            "keypoints_old": 4000,
+            "keypoints_new": 4000,
+            "good_matches": 3769,
+            "inliers": 3769,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        }
+      ],
+      "elapsed_seconds_each": [
+        1.997
+      ],
+      "elapsed_seconds_total": 1.997,
+      "case": "standard",
+      "peak_working_set_bytes": 293527552,
+      "memory_scope": "child-process peak working set, including inputs",
+      "interpretation": "synthetic input; not field or production performance"
+    },
+    {
+      "dimensions_px": [
+        3200,
+        2400
+      ],
+      "input_format": "GeoTIFF",
+      "synthetic_georeference": "EPSG:32643 with 0.5 m pixel transform",
+      "repetitions": 1,
+      "statuses": [
+        "ok"
+      ],
+      "analysis_metrics": [
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13507,
+          "valid_pixels": 1920000,
+          "regions": 1,
+          "registration": {
+            "keypoints_old": 3783,
+            "keypoints_new": 3785,
+            "good_matches": 3645,
+            "inliers": 3645,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        }
+      ],
+      "elapsed_seconds_each": [
+        2.371
+      ],
+      "elapsed_seconds_total": 2.371,
+      "case": "highres_geotiff",
+      "peak_working_set_bytes": 371892224,
+      "memory_scope": "child-process peak working set, including inputs",
+      "interpretation": "synthetic input; not field or production performance"
+    },
+    {
+      "dimensions_px": [
+        1600,
+        1200
+      ],
+      "input_format": "JPG",
+      "synthetic_georeference": null,
+      "repetitions": 2,
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "analysis_metrics": [
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13493,
+          "valid_pixels": 1920000,
+          "regions": 1,
+          "registration": {
+            "keypoints_old": 4000,
+            "keypoints_new": 4000,
+            "good_matches": 3769,
+            "inliers": 3769,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        },
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13493,
+          "valid_pixels": 1920000,
+          "regions": 1,
+          "registration": {
+            "keypoints_old": 4000,
+            "keypoints_new": 4000,
+            "good_matches": 3769,
+            "inliers": 3769,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        }
+      ],
+      "elapsed_seconds_each": [
+        1.868,
+        1.06
+      ],
+      "elapsed_seconds_total": 2.928,
+      "case": "multiple_parcels",
+      "peak_working_set_bytes": 297947136,
+      "memory_scope": "child-process peak working set, including inputs",
+      "interpretation": "synthetic input; not field or production performance"
+    },
+    {
+      "case": "concurrent",
+      "dimensions_px_each": [
+        1600,
+        1200
+      ],
+      "concurrent_workers": 2,
+      "outcomes": [
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13493,
+          "registration": {
+            "keypoints_old": 4000,
+            "keypoints_new": 4000,
+            "good_matches": 3769,
+            "inliers": 3769,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        },
+        {
+          "status": "ok",
+          "change_percentage": 0.7,
+          "changed_pixels": 13493,
+          "registration": {
+            "keypoints_old": 4000,
+            "keypoints_new": 4000,
+            "good_matches": 3769,
+            "inliers": 3769,
+            "inlier_ratio": 1.0,
+            "median_reprojection_error": 0.0,
+            "method": "ORB + RANSAC homography"
+          }
+        }
+      ],
+      "elapsed_seconds_total": 1.898,
+      "peak_working_set_bytes": 368517120,
+      "memory_scope": "child-process peak working set, including inputs",
+      "interpretation": "synthetic processing concurrency, not Flask user-load testing"
+    }
+  ],
+  "limitations": [
+    "Synthetic labels are generated masks, not human or survey annotations.",
+    "The change-mask matrix assumes already aligned image pairs.",
+    "GeoTIFF tags are included in the benchmark input, but the current image pipeline decodes pixel arrays and does not use CRS metadata.",
+    "Threaded processing does not represent live Flask requests, database contention, or production user load."
+  ]
+}

@@ -207,9 +207,27 @@ def projected_metrics(poly):
     return projected.area, projected.length, epsg
 
 
+def _project_pair(poly_a, poly_b):
+    """Project a geographic pair into one shared local UTM CRS."""
+    from pyproj import CRS, Transformer
+    centroid = poly_a.union(poly_b).centroid
+    epsg = utm_epsg_for(centroid.x, centroid.y)
+    transformer = Transformer.from_crs(
+        CRS("EPSG:4326"), CRS(f"EPSG:{epsg}"), always_xy=True)
+    return (_transform_polygon(poly_a, transformer),
+            _transform_polygon(poly_b, transformer), epsg)
+
+
 def _transform_polygon(poly, transformer):
-    from shapely.ops import transform as shp_transform
-    return shp_transform(lambda x, y, z=None: transformer.transform(x, y), poly)
+    def transform_ring(ring):
+        x_values, y_values = zip(*ring)
+        projected_x, projected_y = transformer.transform(x_values, y_values)
+        return list(zip(projected_x, projected_y))
+
+    return Polygon(
+        transform_ring(poly.exterior.coords),
+        [transform_ring(ring.coords) for ring in poly.interiors],
+    )
 
 
 # --- Comparison ------------------------------------------------------------------------
@@ -225,15 +243,22 @@ def compare_polygons(poly_a, poly_b, space="geographic"):
     validate_polygon(poly_a)
     validate_polygon(poly_b)
 
-    intersection = poly_a.intersection(poly_b)
-    union = poly_a.union(poly_b)
-    sym_diff = poly_a.symmetric_difference(poly_b)
+    if space == "geographic":
+        measured_a, measured_b, epsg = _project_pair(poly_a, poly_b)
+        area_unit, distance_unit = "m²", "m"
+    else:
+        measured_a, measured_b = poly_a, poly_b
+        epsg = None
+        area_unit, distance_unit = "px²", "px"
 
+    intersection = measured_a.intersection(measured_b)
+    union = measured_a.union(measured_b)
+    sym_diff = measured_a.symmetric_difference(measured_b)
     union_area = union.area
     iou = intersection.area / union_area if union_area > 0 else 0.0
-    overlap_a = intersection.area / poly_a.area if poly_a.area > 0 else 0.0
-    overlap_b = intersection.area / poly_b.area if poly_b.area > 0 else 0.0
-    boundary_distance = poly_a.exterior.hausdorff_distance(poly_b.exterior)
+    overlap_a = intersection.area / measured_a.area if measured_a.area > 0 else 0.0
+    overlap_b = intersection.area / measured_b.area if measured_b.area > 0 else 0.0
+    boundary_distance = measured_a.exterior.hausdorff_distance(measured_b.exterior)
 
     result = {
         "intersection_area": intersection.area,
@@ -243,25 +268,25 @@ def compare_polygons(poly_a, poly_b, space="geographic"):
         "overlap_in_recorded": round(overlap_a, 4),
         "overlap_in_candidate": round(overlap_b, 4),
         "boundary_distance": round(boundary_distance, 4),
-        "area_difference": poly_a.area - poly_b.area,
+        "area_difference": measured_a.area - measured_b.area,
         "space": space,
-        "unit": "m²" if space == "geographic" else "px",
+        "unit": distance_unit,
+        "area_unit": area_unit,
+        "distance_unit": distance_unit,
         "intersection_wkt": intersection.wkt,
         "symdiff_wkt": sym_diff.wkt,
     }
 
     if space == "geographic":
-        area_a, _, epsg_a = projected_metrics(poly_a)
-        area_b, _, _ = projected_metrics(poly_b)
-        result["area_a_m2"] = area_a
-        result["area_b_m2"] = area_b
-        result["area_difference_m2"] = area_a - area_b
-        result["projected_epsg"] = epsg_a
+        result["area_a_m2"] = measured_a.area
+        result["area_b_m2"] = measured_b.area
+        result["area_difference_m2"] = measured_a.area - measured_b.area
+        result["projected_epsg"] = epsg
 
     return result
 
 
-def screen_encroachment(recorded, candidate):
+def screen_encroachment(recorded, candidate, space="geographic"):
     """Possible-encroachment screening (review priorities, not verdicts).
 
     Compares the recorded polygon against the candidate polygon:
@@ -275,6 +300,12 @@ def screen_encroachment(recorded, candidate):
     """
     validate_polygon(recorded)
     validate_polygon(candidate)
+
+    if space == "geographic":
+        recorded, candidate, _ = _project_pair(recorded, candidate)
+        distance_unit = "m"
+    else:
+        distance_unit = "px"
 
     outside = candidate.difference(recorded)
     missing = recorded.difference(candidate)
@@ -296,6 +327,7 @@ def screen_encroachment(recorded, candidate):
         "outside_share": round(outside_share, 4),
         "missing_share": round(missing_share, 4),
         "displacement": round(displacement, 4),
+        "distance_unit": distance_unit,
         "priority": priority,
         "outside_wkt": outside.wkt,
         "missing_wkt": missing.wkt,

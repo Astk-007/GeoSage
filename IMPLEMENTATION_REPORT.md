@@ -1,12 +1,12 @@
 Implementation Status Report: GeoSage - BHOOMI VISION
 
 === Overview ===
-Successfully implemented all eight stages of the GeoSage project as specified in the original development prompt. The project now features a fully functional, locally runnable engineering mini-project with comprehensive AI-powered rural land intelligence and boundary verification capabilities.
+Implemented the eight core stages of the GeoSage project as locally runnable workflows, with integrated local and S3-compatible (including R2) storage.
 
 === Stage 1: Project Foundation (Completed)
 - ✅ Flask application factory with application-factory pattern
 - ✅ SQLite database with SQLAlchemy ORM
-- ✅ Seven database tables (users, land_parcels, land_images, analysis_results, detected_regions, boundary_records, review_records)
+- ✅ Eight database tables (users, land_parcels, land_images, analysis_results, detected_regions, boundary_records, review_records, land_use_observations)
 - ✅ Configuration management with environment support
 - ✅ Application health endpoint and basic homepage
 - ✅ Initial project structure with all required directories
@@ -45,7 +45,7 @@ Successfully implemented all eight stages of the GeoSage project as specified in
 - ✅ Metric area calculations in projected CRS (UTM) - never from degrees
 - ✅ Encroachment screening with priority classification (low/medium/high)
 - ✅ Change heatmap generation with green-yellow-red intensity coding
-- ✅ Manual boundary drawing with Leaflet integration
+- ✅ Boundary drawing API endpoint; no interactive drawing control is exposed in the current UI
 - ✅ GIS dashboard with interactive maps and parcel visualization
 - ✅ All 10 Stage 4 tests passing
 
@@ -68,17 +68,16 @@ Successfully implemented all eight stages of the GeoSage project as specified in
 - ✅ Professional PDF report generator using ReportLab
 - ✅ Complete report sections including images, measurements, explanations
 - ✅ Mandatory verification disclaimer prominently displayed
-- ✅ Offline smart assistant with retrieval-based responses
+- ✅ Offline deterministic assistant using stored analysis values (not an LLM or retrieval system)
 - ✅ Comprehensive UI/UX with dark theme and professional design
 - ✅ All Stage 7 tests passing
 
 === Stage 8: Complete Testing, Optimization and Final Delivery (Completed)
-- ✅ Full functional testing of entire user workflow
-- ✅ Security testing (authentication bypass, unauthorized access, cross-user file access)
-- ✅ Computer vision validation (identical images, synthetic changes, registration failures)
-- ✅ Performance optimization (image downscaling, memory efficiency)
-- ✅ Synthetic sample dataset with clear labeling
-- ✅ Complete automated test suite (38 tests total)
+- ✅ Automated coverage for core user, authorization, processing and storage workflows
+- ✅ Synthetic computer-vision checks (not field-accuracy validation)
+- ✅ Image downscaling and sequential decode/downscale memory-lifetime optimization
+- ✅ No sample imagery dataset is bundled in this checkout (`sample_data/` is empty)
+- ✅ Complete automated test suite (61 tests at the latest validation)
 - ✅ System architecture documentation and diagrams
 - ✅ Use-case diagrams and data flow documentation
 - ✅ Mini-project report with all required sections
@@ -90,7 +89,7 @@ Successfully implemented all eight stages of the GeoSage project as specified in
 3. **Data Integrity**: Real database values drive all dashboard statistics; no invented data or fake coordinates
 4. **User Experience**: Professional dark GIS dashboard with responsive design, smooth transitions, loading indicators
 5. **Documentation**: Complete API documentation, README with setup instructions, system architecture diagrams
-6. **Compliance**: All user agreements and requirements satisfied with comprehensive testing
+6. **Validation**: Software behavior is covered by automated tests; real-world accuracy and production operation require separate validation
 
 === Running the Application ===
 1. Navigate to the project directory
@@ -114,8 +113,8 @@ Successfully implemented all eight stages of the GeoSage project as specified in
 11. ✅ Human verification system with audit trail
 12. ✅ PDF report generator for all analysis results
 13. ✅ Offline smart assistant for analysis queries
-14. ✅ Synthetic demonstration dataset
-15. ✅ Complete automated test suite (38 passing tests)
+14. ✅ Synthetic validation fixtures; no demo image dataset is bundled
+15. ✅ Complete automated test suite (61 passing tests at latest validation)
 16. ✅ Requirements file with all dependencies
 17. ✅ Windows installation instructions
 18. ✅ PowerShell execution commands
@@ -128,16 +127,19 @@ Successfully implemented all eight stages of the GeoSage project as specified in
 25. ✅ Project ZIP (excluding virtual environment and private data)
 
 === Validation Results ===
-- **Test Suite**: 38/38 tests passing
+- **Test Suite**: 61/61 tests passing at latest validation
+- **End-to-end acceptance workflow**: passed
 - **Authentication**: Full login/logout/register functionality
 - **Authorization**: Role-based access control enforced
 - **Image Processing**: Complete validation pipeline
-- **CV Accuracy**: Honest registration with quality metrics
+- **CV Behavior**: Synthetic and workflow tests pass; no field-accuracy claim
 - **Data Integrity**: Real values used throughout
-- **Security**: All security tests passing
+- **Security**: Authentication and authorization regressions pass; this is not a full security audit
 - **User Workflow**: End-to-end functionality verified
 
 === Project Status ===
-✅ **COMPLETE** - All eight stages successfully implemented and tested. The GeoSage platform is ready for demonstration and evaluation as an engineering mini-project. It meets all specified requirements and provides a robust, secure, and user-friendly solution for rural land intelligence and boundary verification.
+✅ **LOCAL AND MOCKED CLOUD WORKFLOWS VERIFIED** - Core workflows and S3-compatible storage interactions passed the listed tests. A live cloud account/deployment was not used for validation. Production startup requires a non-placeholder `SECRET_KEY` of at least 32 characters.
 
-The system demonstrates best practices in software engineering, comprehensive testing, honest AI reporting, and professional-grade user experience. It serves as an excellent example of a complete, functional engineering mini-project suitable for final evaluation and viva presentations.
+**Storage behavior:** Local filesystem storage remains the default. Uploads, image comparisons, boundary files, media retrieval, analysis artifacts, and PDF report images use the configured storage backend. Cloud operations require environment-provided bucket credentials and endpoint configuration.
+
+The system demonstrates modular engineering, automated tests, honest AI reporting, and a user-reviewable workflow for local evaluation and demonstration.

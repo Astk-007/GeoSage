@@ -11,6 +11,7 @@ Security measures implemented here:
 - files stored under uploads/ which is NOT served statically - access
   goes through permission-checked routes only.
 """
+import json
 import uuid
 from io import BytesIO
 
@@ -77,3 +78,17 @@ def validate_image(data, filename, allowed_extensions):
 def generate_stored_name(extension):
     """Random, safe filename - original user filenames are never used on disk."""
     return f"{uuid.uuid4().hex}.{extension.lower()}"
+
+
+def describe_image(data):
+    """Return non-sensitive technical image metadata for display and reports."""
+    with Image.open(BytesIO(data)) as image:
+        exif = image.getexif()
+        captured_at = exif.get(36867) or exif.get(306)
+        return json.dumps({
+            "format": image.format,
+            "width": image.width,
+            "height": image.height,
+            "file_size_bytes": len(data),
+            "exif_datetime": str(captured_at) if captured_at else None,
+        })

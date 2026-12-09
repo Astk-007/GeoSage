@@ -28,10 +28,17 @@ def answer_question(analysis_record: Dict[str, Any], question: str) -> str:
     if "what changes were detected" in lower or "change percentage" in lower:
         change_pct = analysis_record.get("change_percentage")
         if change_pct is None:
+            failure = analysis_record.get("processing_error")
+            if failure:
+                return f"No change measurement was produced. Processing failed: {failure}"
             return "No change measurement exists for this analysis."
+        changed = analysis_record.get("changed_pixels")
+        valid = analysis_record.get("valid_pixels")
+        if changed is None or valid is None:
+            return (f"The analysis detected a visual change of {change_pct}% of the "
+                    "valid comparison area. Pixel counts were not stored for this run.")
         return (f"The analysis detected a visual change of {change_pct}% of the "
-                f"valid comparison area ({analysis_record.get('changed_pixels', '—')} "
-                f"pixels out of {analysis_record.get('valid_pixels', '—')}).")
+                f"valid comparison area ({changed} pixels out of {valid}).")
 
     if ("why was" in lower and ("region" in lower or "area" in lower) and "flagged" in lower):
         if region_index is None:
@@ -70,10 +77,12 @@ def answer_question(analysis_record: Dict[str, Any], question: str) -> str:
         return "Land-use transitions: " + "; ".join(parts) + "."
 
     if "summarize the current analysis" in lower or "summarize" in lower:
-        change_pct = analysis_record.get("change_percentage", "unknown")
+        change_pct = analysis_record.get("change_percentage")
         regions = analysis_record.get("regions", [])
+        measurement = (f"{change_pct}% visual change"
+                       if change_pct is not None else "no valid change measurement")
         return (f"Analysis {analysis_record.get('analysis_id', '—')} "
-                f"detected a {change_pct}% visual change with "
+                f"reported {measurement} with "
                 f"{len(regions)} region(s) flagged. "
                 f"Review priority: {analysis_record.get('priority', {}).get('label', 'unknown')}.")
 

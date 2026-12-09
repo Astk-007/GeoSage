@@ -1,75 +1,105 @@
 {% extends "base.html" %}
-{% block title %}Smart Assistant{% endblock %}
-{% block page_title %}AI Assistant{% endblock %}
+{% block title %}AI Assistant{% endblock %}
+{% block page_title %}Analysis Assistant{% endblock %}
 {% block content %}
 <div class="row g-4">
-    <div class="col-md-4">
-        <div class="card bg-gs-card border-gs mb-4">
-            <div class="card-header border-gs">Ask About Analysis</div>
-            <div class="card-body">
-                <form id="askForm">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="mb-3">
-                        <label>Analysis</label>
-                        <select name="analysis_id" class="form-select bg-dark text-light" required>
-                            <option value="">Select analysis...</option>
-                            {% for a in analyses %}
-                            <option value="{{ a.id }}">Analysis #{{ a.id }} ({{ a.parcel.parcel_name }})</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label>Your Question</label>
-                        <textarea name="question" class="form-control bg-dark text-light" rows="3" required></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-success w-100">Ask Assistant</button>
-                </form>
-            </div>
+  <div class="col-xl-4">
+    <section class="card-gs mb-4">
+      <div class="card-header-gs"><h5><i class="bi bi-chat-dots"></i> Ask about an analysis</h5></div>
+      <div class="card-body-gs">
+        {% if analyses %}
+        <form id="askForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="analysis_id">Analysis</label>
+            <select id="analysis_id" name="analysis_id" class="form-select" required>
+              <option value="">Select analysis...</option>
+              {% for analysis in analyses %}
+              <option value="{{ analysis.id }}">#{{ analysis.id }} · {{ analysis.parcel.parcel_name }} · {{ analysis.analysis_date.strftime('%Y-%m-%d') }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="question">Your question</label>
+            <textarea id="question" name="question" class="form-control" rows="4" maxlength="500" required placeholder="Ask about measured changes, flagged regions, boundary comparisons, or review status."></textarea>
+          </div>
+          <button id="askButton" type="submit" class="btn btn-gs w-100">Ask assistant</button>
+        </form>
+        {% else %}
+        <div class="empty-state py-4">
+          <i class="bi bi-chat-square-text"></i>
+          <p>No analyses are available for your account yet.</p>
+          <a class="btn btn-gs btn-sm" href="{{ url_for('analysis.new_analysis') }}">Start an image comparison</a>
         </div>
-        <div class="card bg-gs-card border-gs">
-            <div class="card-header border-gs">Sample Questions</div>
-            <div class="card-body">
-                <ul class="small">
-                    <li>What changes were detected</li>
-                    <li>Why was region 1 flagged</li>
-                    <li>What is the boundary mismatch</li>
-                    <li>What land-use changes were observed</li>
-                    <li>Summarize this analysis</li>
-                    <li>Is this result legally verified</li>
-                </ul>
-            </div>
+        {% endif %}
+      </div>
+    </section>
+    <section class="card-gs">
+      <div class="card-header-gs"><h5><i class="bi bi-lightbulb"></i> Suggested questions</h5></div>
+      <div class="card-body-gs">
+        <ul class="small text-muted mb-0">
+          <li>What changes were detected?</li>
+          <li>Why was region 1 flagged?</li>
+          <li>What boundary mismatch was measured?</li>
+          <li>What land-use shifts were observed?</li>
+          <li>Is this result legally verified?</li>
+        </ul>
+        <p class="small text-muted mt-3 mb-0">Answers use stored analysis records only. Missing metrics are reported as unavailable; no measurements are inferred.</p>
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-8">
+    <section class="card-gs h-100">
+      <div class="card-header-gs"><h5><i class="bi bi-chat-left-text"></i> Answer</h5></div>
+      <div class="card-body-gs">
+        <div id="answerPanel" aria-live="polite" aria-atomic="true">
+          <p class="text-muted">Choose an analysis and ask a question to get started.</p>
         </div>
-    </div>
-    <div class="col-md-8">
-        <div class="card bg-gs-card border-gs">
-            <div class="card-header border-gs">Assistant Answer</div>
-            <div class="card-body">
-                <div id="answerPanel" class="text-light">
-                    <p class="text-muted">Select an analysis and ask a question to get started.</p>
-                </div>
-            </div>
-        </div>
-    </div>
+      </div>
+    </section>
+  </div>
 </div>
+{% endblock %}
+{% block scripts %}
 <script>
-    document.getElementById('askForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const form = e.target;
-        const analysisId = form.analysis_id.value;
-        const question = form.question.value;
-        const panel = document.getElementById('answerPanel');
-        panel.innerHTML = '<p class="text-info">Loading...</p>';
-        try {
-            const res = await fetch(`/assistant/ask`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({ analysis_id: analysisId, question: question })
-            });
-            const data = await res.json();
-            panel.innerHTML = `<p>${data.answer}</p>`;
-        } catch (err) {
-            panel.innerHTML = '<p class="text-danger">Error: ' + err.message + '</p>';
-        }
-    });
+(() => {
+  const form = document.getElementById("askForm");
+  if (!form) return;
+  const panel = document.getElementById("answerPanel");
+  const button = document.getElementById("askButton");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const body = new URLSearchParams(new FormData(form));
+    button.disabled = true;
+    panel.textContent = "Loading analysis answer...";
+    try {
+      const response = await fetch("{{ url_for('assistant.ask') }}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "X-CSRFToken": form.elements.csrf_token.value,
+          "Accept": "application/json"
+        },
+        body
+      });
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(`The server returned an unreadable response (${response.status}).`);
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `The request failed (${response.status}).`);
+      }
+      panel.textContent = data.answer || "The assistant returned no answer.";
+    } catch (error) {
+      panel.textContent = error.message || "Unable to retrieve an answer. Please try again.";
+      panel.classList.add("request-error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
 </script>
 {% endblock %}

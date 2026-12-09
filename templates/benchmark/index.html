@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}Benchmark Dashboard - GeoSage{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0"><i class="bi bi-graph-up-arrow me-2"></i>Benchmark Dashboard</h1>
+        <a href="{{ url_for('benchmark.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+        </a>
+    </div>
+
+    {% if latest_summary %}
+    <div class="alert alert-info mb-4">
+        <h5 class="alert-heading">Latest Evaluation Results</h5>
+        <p class="mb-1"><strong>Dataset:</strong> {{ latest_summary.dataset_name }}</p>
+        <p class="mb-1"><strong>Evaluated:</strong> {{ latest_summary.evaluated_samples }} / {{ latest_summary.total_samples }} samples</p>
+        <div class="row">
+            <div class="col-md-3"><strong>Precision:</strong> {{ "%.3f"|format(latest_summary.overall_precision) if latest_summary.overall_precision is not none else "N/A" }}</div>
+            <div class="col-md-3"><strong>Recall:</strong> {{ "%.3f"|format(latest_summary.overall_recall) if latest_summary.overall_recall is not none else "N/A" }}</div>
+            <div class="col-md-3"><strong>F1 Score:</strong> {{ "%.3f"|format(latest_summary.overall_f1) if latest_summary.overall_f1 is not none else "N/A" }}</div>
+            <div class="col-md-3"><strong>IoU:</strong> {{ "%.3f"|format(latest_summary.overall_iou) if latest_summary.overall_iou is not none else "N/A" }}</div>
+        </div>
+        <hr>
+        <a href="#" class="btn btn-sm btn-primary">View Full Report</a>
+    </div>
+    {% endif %}
+    <div class="row">
+        {% if datasets %}
+            {% for dataset_name, info in datasets.items() %}
+            <div class="col-md-6 col-lg-4 mb-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">{{ dataset_name }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-3">
+                            <span class="badge bg-secondary fs-6">{{ info.total }} total samples</span>
+                            <span class="badge bg-success fs-6">{{ info.evaluated }} with ground truth</span>
+                        </div>
+                        <div class="progress mb-3" style="height: 24px;">
+                            {% set pct = (info.evaluated / info.total * 100) if info.total > 0 else 0 %}
+                            <div class="progress-bar {% if pct == 100 %}bg-success{% elif pct > 0 %}bg-warning{% else %}bg-secondary{% endif %}" 
+                                 role="progressbar" style="width: {{ pct }}%;" 
+                                 aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">
+                                {{ "%.0f"|format(pct) }}% annotated
+                            </div>
+                        </div>
+                        <div class="d-grid gap-2">
+                            <a href="{{ url_for('benchmark.dataset_detail', dataset_name=dataset_name) }}" 
+                               class="btn btn-outline-primary">
+                                <i class="bi bi-eye me-1"></i> View Samples
+                            </a>
+                            {% if info.evaluated > 0 %}
+                            <form method="POST" action="{{ url_for('benchmark.evaluate_dataset', dataset_name=dataset_name) }}">
+                                <button type="submit" class="btn btn-success">
+                                    <i class="bi bi-play-fill me-1"></i> Run Evaluation
+                                </button>
+                            </form>
+                            {% else %}
+                            <button class="btn btn-outline-secondary" disabled>
+                                <i class="bi bi-lock me-1"></i> No ground truth available
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body text-center py-5">
+                        <i class="bi bi-folder-symlink display-1 text-muted"></i>
+                        <h4 class="mt-3 text-muted">No Benchmark Datasets Found</h4>
+                        <p class="text-muted">Add benchmark samples to <code>datasets/land_change_benchmark/</code> to get started.</p>
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addDatasetModal">
+                            <i class="bi bi-plus-circle me-1"></i> Learn How to Add Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Add Dataset Modal -->
+<div class="modal fade" id="addDatasetModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Adding Benchmark Data</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <h6>Directory Structure</h6>
+                <pre class="bg-dark text-light p-3 rounded"><code>datasets/land_change_benchmark/
+├── old_images/
+├── recent_images/
+├── ground_truth_masks/
+├── metadata/
+└── splits/</code></pre>
+                <h6 class="mt-3">Sample Metadata (JSON)</h6>
+                <pre class="bg-dark text-light p-3 rounded"><code>{
+  "sample_id": "oscd_001",
+  "parcel_id": 1,
+  "old_image": "old_images/oscd_001_old.tif",
+  "recent_image": "recent_images/oscd_001_recent.tif",
+  "ground_truth_mask": "ground_truth_masks/oscd_001_gt.png",
+  "acquisition_date_old": "2018-06-15",
+  "acquisition_date_recent": "2019-06-15",
+  "crs": "EPSG:32631",
+  "resolution_m_per_px": 10.0,
+  "split": "test",
+  "dataset": "OSCD",
+  "annotations": {}
+}</code></pre>
+                <p class="text-muted small">Place images in respective folders, then create metadata JSON files in <code>metadata/</code>.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
