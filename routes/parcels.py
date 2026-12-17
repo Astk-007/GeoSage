@@ -10,6 +10,7 @@ guessing URLs.
 import json
 import mimetypes
 from datetime import date
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from sqlalchemy import or_
 from database.db import db
 from database.models import (AnalysisResult, BoundaryRecord, LandImage,
                              LandParcel)
+from config import BASE_DIR
 from routes.helpers import get_parcel_or_denied, scope_parcels
 from routes.uploads import (UploadError, describe_image, generate_stored_name,
                             validate_image)
@@ -28,8 +30,323 @@ from modules.storage import StorageError
 
 parcels_bp = Blueprint("parcels", __name__, url_prefix="/parcels")
 media_bp = Blueprint("media", __name__)
+surveys_bp = Blueprint("surveys", __name__)
 
 IMAGE_TYPE_LABELS = {"old": "Previous", "recent": "Recent", "extra": "Additional"}
+SURVEY_DATA_PATH = BASE_DIR / "sample_data" / "karnataka_surveys.geojson"
+INDIA_LOCATIONS_PATH = BASE_DIR / "sample_data" / "india_locations.json"
+
+
+@lru_cache(maxsize=1)
+def _load_survey_features():
+    """Load and validate the local Karnataka survey dataset."""
+    with SURVEY_DATA_PATH.open("r", encoding="utf-8") as source:
+        collection = json.load(source)
+    if collection.get("type") != "FeatureCollection":
+        raise ValueError("Survey dataset is not a GeoJSON FeatureCollection.")
+    features = collection.get("features")
+    if not isinstance(features, list):
+        raise ValueError("Survey dataset features are invalid.")
+    for feature in features:
+        if feature.get("type") != "Feature" or feature.get("geometry", {}).get(
+                "type") != "Polygon":
+            raise ValueError("Survey dataset contains a non-polygon feature.")
+    return features
+
+
+def _survey_property(feature, name):
+    return str(feature.get("properties", {}).get(name, "")).strip()
+
+
+@lru_cache(maxsize=1)
+def _load_india_locations():
+    """Load the all-India state/district/taluk hierarchy."""
+    with INDIA_LOCATIONS_PATH.open("r", encoding="utf-8") as source:
+        data = json.load(source)
+    if not isinstance(data, dict):
+        raise ValueError("India locations dataset is invalid.")
+    return data
+
+
+def _matching_survey_feature(district, taluk, village, survey_number):
+    """Return an exact survey feature, or None when no match exists."""
+    for feature in _load_survey_features():
+        properties = feature.get("properties", {})
+        if (
+            str(properties.get("district", "")).strip() == district
+            and str(properties.get("taluk", "")).strip() == taluk
+            and str(properties.get("village", "")).strip() == village
+            and str(properties.get("survey_number", "")).strip() == survey_number
+        ):
+            return feature
+    return None
+
+
+def _survey_parcel(feature):
+    """Create or fetch the owner's parcel represented by this survey."""
+    properties = feature["properties"]
+    parcel_name = (
+        f"Survey {properties['survey_number']} - {properties['village']}"
+    )
+    parcel = (db.session.query(LandParcel)
+              .filter_by(user_id=current_user.id, parcel_name=parcel_name)
+              .first())
+    if parcel:
+        return parcel
+
+    ring = feature["geometry"]["coordinates"][0]
+    longitude = sum(point[0] for point in ring) / len(ring)
+    latitude = sum(point[1] for point in ring) / len(ring)
+    parcel = LandParcel(
+        owner=current_user,
+        parcel_name=parcel_name,
+        location=", ".join([
+            properties["district"], properties["taluk"], properties["village"]
+        ]),
+        latitude=latitude,
+        longitude=longitude,
+        coordinate_reference_system="EPSG:4326",
+    )
+    db.session.add(parcel)
+    db.session.flush()
+    return parcel
+
+
+def _survey_boundary(parcel, feature):
+    """Create or fetch the survey polygon attached to the parcel."""
+    properties = feature["properties"]
+    label = (
+        f"{properties['district']} / {properties['taluk']} / "
+        f"{properties['village']} / Survey {properties['survey_number']}"
+    )
+    record = (db.session.query(BoundaryRecord)
+              .filter_by(parcel_id=parcel.id, source="survey", label=label)
+              .first())
+    if record:
+        return record
+
+    record = BoundaryRecord(
+        parcel=parcel,
+        boundary_file=None,
+        geometry_type="Polygon",
+        coordinate_reference_system="EPSG:4326",
+        source="survey",
+        space="geographic",
+        geometry_json=json.dumps(feature["geometry"]["coordinates"][0]),
+        label=label,
+    )
+    db.session.add(record)
+    db.session.flush()
+    return record
+
+
+@surveys_bp.route("/api/surveys/options")
+@login_required
+def survey_options():
+    """
+    Return cascading options from the all-India locations dataset,
+    plus preloaded Karnataka survey numbers when applicable.
+    Query params: state, district, taluk, village
+    """
+    state = (request.args.get("state") or "").strip()
+    district = (request.args.get("district") or "").strip()
+    taluk = (request.args.get("taluk") or "").strip()
+    village = (request.args.get("village") or "").strip()
+
+    india_data = _load_india_locations()
+
+    # States list (always returned)
+    states = sorted(india_data.keys())
+
+    # Districts for selected state
+    districts = []
+    if state and state in india_data:
+        districts = sorted(india_data[state].get("districts", {}).keys())
+
+    # Taluks for selected state+district
+    taluks = []
+    if state and district and state in india_data:
+        taluks = sorted(india_data[state].get("districts", {}).get(district, []))
+
+    # Preloaded survey numbers from karnataka_surveys.geojson (only for Karnataka)
+    survey_numbers = []
+    preloaded_available = False
+    if state == "Karnataka" and district and taluk:
+        features = _load_survey_features()
+        survey_numbers = sorted({
+            _survey_property(feature, "survey_number") for feature in features
+            if (_survey_property(feature, "district") == district
+                and _survey_property(feature, "taluk") == taluk
+                and (not village or _survey_property(feature, "village") == village))
+        })
+        preloaded_available = len(survey_numbers) > 0
+
+    return jsonify(
+        states=states,
+        districts=districts,
+        taluks=taluks,
+        survey_numbers=survey_numbers,
+        preloaded_available=preloaded_available,
+    )
+
+
+@surveys_bp.route("/api/surveys/lookup")
+@login_required
+def survey_lookup():
+    """Look up one survey feature by its cascading identifiers."""
+    district = (request.args.get("district") or "").strip()
+    taluk = (request.args.get("taluk") or "").strip()
+    village = (request.args.get("village") or "").strip()
+    survey_number = (request.args.get("survey_number") or "").strip()
+    if not all((district, taluk, village, survey_number)):
+        return jsonify(error="district, taluk, village and survey_number are required."), 400
+    feature = _matching_survey_feature(
+        district, taluk, village, survey_number)
+    if feature is None:
+        return jsonify(error="Survey not found."), 404
+    return jsonify(feature=feature)
+
+
+@surveys_bp.route("/api/surveys/create-and-analyze", methods=["POST"])
+@login_required
+def create_and_analyze_survey():
+    """
+    Create survey records, save images, and run the shared analysis pipeline.
+
+    Supports two modes:
+    1. Preloaded survey: state=Karnataka + district + taluk + village + survey_number
+       (looks up polygon from karnataka_surveys.geojson)
+    2. Custom survey: state + district + taluk + village + survey_number +
+       hissa_number + owner_name + boundary_geojson (drawn/uploaded polygon)
+    """
+    state = (request.form.get("state") or "").strip()
+    district = (request.form.get("district") or "").strip()
+    taluk = (request.form.get("taluk") or "").strip()
+    village = (request.form.get("village") or "").strip()
+    survey_number = (request.form.get("survey_number") or "").strip()
+    hissa_number = (request.form.get("hissa_number") or "").strip()
+    owner_name = (request.form.get("owner_name") or "").strip()
+    boundary_geojson = (request.form.get("boundary_geojson") or "").strip()
+    old_file = request.files.get("old_image")
+    new_file = request.files.get("new_image")
+
+    if (old_file is None or not old_file.filename
+            or new_file is None or not new_file.filename):
+        flash("Both a baseline and current image are required.", "danger")
+        return redirect(url_for("analysis.survey_analysis"))
+
+    # Try preloaded survey lookup first (Karnataka only)
+    feature = None
+    is_custom = False
+    if state == "Karnataka" and district and taluk and village and survey_number:
+        feature = _matching_survey_feature(
+            district, taluk, village, survey_number)
+
+    # If no preloaded feature, expect custom survey with boundary_geojson
+    if feature is None:
+        if not all((state, district, taluk, village, survey_number, boundary_geojson)):
+            flash(
+                "Please select a preloaded survey or provide all custom fields "
+                "(state, district, taluk, village, survey number, and draw/upload a boundary).",
+                "danger")
+            return redirect(url_for("analysis.survey_analysis"))
+        # Validate the custom GeoJSON boundary
+        try:
+            from modules.boundaries import parse_geojson, BoundaryError
+            polygons, crs_name = parse_geojson(boundary_geojson)
+            if not polygons:
+                raise BoundaryError("No valid polygon found in the provided GeoJSON.")
+            custom_polygon = polygons[0]
+            from shapely.geometry import mapping
+            geojson_coords = mapping(custom_polygon)["coordinates"]
+            boundary_geometry = geojson_coords[0]
+        except BoundaryError as exc:
+            flash(f"Invalid boundary: {exc}", "danger")
+            return redirect(url_for("analysis.survey_analysis"))
+        except Exception as exc:
+            current_app.logger.exception("Failed to parse custom boundary GeoJSON")
+            flash("Could not parse the boundary geometry. Please try again.", "danger")
+            return redirect(url_for("analysis.survey_analysis"))
+        is_custom = True
+
+    try:
+        from routes.analysis import _execute_analysis, _store_uploaded_image
+
+        db.session.begin_nested()
+
+        if is_custom:
+            parcel_name = f"Survey {survey_number} - {village}"
+            parcel = (db.session.query(LandParcel)
+                      .filter_by(user_id=current_user.id, parcel_name=parcel_name)
+                      .first())
+            if not parcel:
+                from shapely.geometry import shape
+                poly = shape({"type": "Polygon", "coordinates": [boundary_geometry]})
+                centroid = poly.centroid
+                longitude, latitude = centroid.x, centroid.y
+
+                parcel = LandParcel(
+                    owner=current_user,
+                    parcel_name=parcel_name,
+                    location=", ".join([district, taluk, village]),
+                    latitude=latitude,
+                    longitude=longitude,
+                    coordinate_reference_system="EPSG:4326",
+                )
+                db.session.add(parcel)
+                db.session.flush()
+
+            label = f"{district} / {taluk} / {village} / Survey {survey_number}"
+            record = BoundaryRecord(
+                parcel=parcel,
+                boundary_file=None,
+                geometry_type="Polygon",
+                coordinate_reference_system=crs_name or "EPSG:4326",
+                source="survey",
+                space="geographic",
+                geometry_json=json.dumps(boundary_geometry),
+                label=label,
+            )
+            db.session.add(record)
+            db.session.flush()
+        else:
+            parcel = _survey_parcel(feature)
+            _survey_boundary(parcel, feature)
+
+        old_image_id = _store_uploaded_image(
+            parcel, old_file, "old", "")
+        new_image_id = _store_uploaded_image(
+            parcel, new_file, "recent", "")
+        analysis = AnalysisResult(
+            parcel=parcel,
+            old_image_id=old_image_id,
+            new_image_id=new_image_id,
+            processing_method="ORB registration + difference change detection",
+        )
+        db.session.add(analysis)
+        db.session.commit()
+    except UploadError as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+        return redirect(url_for("analysis.survey_analysis"))
+    except StorageError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Survey upload failed for %s / %s", village, survey_number)
+        flash("The image could not be saved to configured storage. Please try again.",
+              "danger")
+        return redirect(url_for("analysis.survey_analysis"))
+
+    status = _execute_analysis(analysis, parcel)
+    if status == "ok":
+        flash("Survey change analysis complete.", "success")
+    elif status == "processing_error":
+        flash("Image comparison failed. See the analysis details for the error.",
+              "danger")
+    else:
+        flash("Analysis recorded with limitations - see the details.", "warning")
+    return redirect(url_for(
+        "analysis.analysis_detail", analysis_id=analysis.id))
 
 
 def _parse_coordinates(form):

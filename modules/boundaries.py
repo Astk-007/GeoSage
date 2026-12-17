@@ -63,9 +63,12 @@ def parse_geojson(raw_text):
         if not features:
             raise BoundaryError("FeatureCollection contains no features.")
         for feature in features:
+            if not isinstance(feature, dict):
+                raise BoundaryError("FeatureCollection contains a malformed feature.")
             geom = feature.get("geometry")
-            if geom:
-                geometries.append(geom)
+            if not isinstance(geom, dict):
+                raise BoundaryError("FeatureCollection contains a feature with no valid geometry.")
+            geometries.append(geom)
     elif data.get("type") == "Feature":
         if not data.get("geometry"):
             raise BoundaryError("Feature has no geometry.")

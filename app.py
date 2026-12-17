@@ -72,7 +72,7 @@ def register_blueprints(app):
     """Register every feature blueprint (extended stage by stage)."""
     from routes.auth import auth_bp
     from routes.main import main_bp
-    from routes.parcels import media_bp, parcels_bp
+    from routes.parcels import media_bp, parcels_bp, surveys_bp
     from routes.settings import settings_bp
     from routes.admin import admin_bp
     from routes.analysis import analysis_bp
@@ -84,7 +84,7 @@ def register_blueprints(app):
     from routes.assistant import assistant_bp
     from routes.benchmark import benchmark_bp
 
-    for blueprint in (main_bp, auth_bp, parcels_bp, media_bp, settings_bp,
+    for blueprint in (main_bp, auth_bp, parcels_bp, media_bp, surveys_bp, settings_bp,
                       admin_bp, analysis_bp, boundaries_bp, landuse_bp,
                       history_bp, reviews_bp, reports_bp, assistant_bp, benchmark_bp):
         app.register_blueprint(blueprint)

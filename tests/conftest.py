@@ -36,11 +36,17 @@ def app():
     state into later requests (an anonymous client would be treated as
     logged in). Setup/teardown each use their own short-lived context.
     """
+    from routes.auth import LOGIN_ATTEMPTS, LOGIN_ATTEMPTS_LOCK
+    with LOGIN_ATTEMPTS_LOCK:
+        LOGIN_ATTEMPTS.clear()
     application = create_app(config_name="testing")
     with application.app_context():
         db.create_all()
         make_test_users()
     yield application
+    from routes.auth import LOGIN_ATTEMPTS, LOGIN_ATTEMPTS_LOCK
+    with LOGIN_ATTEMPTS_LOCK:
+        LOGIN_ATTEMPTS.clear()
     with application.app_context():
         db.session.remove()
         db.drop_all()

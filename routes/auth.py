@@ -8,6 +8,9 @@ Authentication blueprint: registration, login, logout.
   role is created by the seed routine on first startup.
 """
 import re
+import threading
+import time
+from collections import defaultdict
 
 from flask import (Blueprint, current_app, flash, redirect, render_template,
                    request, url_for)
@@ -19,6 +22,35 @@ from database.models import User
 auth_bp = Blueprint("auth", __name__)
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+LOGIN_ATTEMPTS = defaultdict(list)
+LOGIN_ATTEMPTS_LOCK = threading.Lock()
+LOGIN_ATTEMPT_LIMIT = 10
+LOGIN_ATTEMPT_WINDOW_SECONDS = 300
+
+
+def login_attempt_key(email):
+    return f"{request.remote_addr or 'unknown'}:{email}"
+
+
+def is_login_throttled(email):
+    key = login_attempt_key(email)
+    cutoff = time.monotonic() - LOGIN_ATTEMPT_WINDOW_SECONDS
+    with LOGIN_ATTEMPTS_LOCK:
+        recent = [stamp for stamp in LOGIN_ATTEMPTS[key] if stamp >= cutoff]
+        LOGIN_ATTEMPTS[key] = recent
+        return len(recent) >= LOGIN_ATTEMPT_LIMIT
+
+
+def record_failed_login(email):
+    key = login_attempt_key(email)
+    with LOGIN_ATTEMPTS_LOCK:
+        LOGIN_ATTEMPTS[key].append(time.monotonic())
+
+
+def clear_failed_logins(email):
+    key = login_attempt_key(email)
+    with LOGIN_ATTEMPTS_LOCK:
+        LOGIN_ATTEMPTS.pop(key, None)
 
 
 def password_problem(password):
@@ -45,12 +77,18 @@ def login():
         password = request.form.get("password") or ""
         remember = bool(request.form.get("remember"))
 
+        if is_login_throttled(email):
+            flash("Too many login attempts. Please try again later.", "danger")
+            return render_template("auth/login.html"), 429
+
         user = db.session.query(User).filter_by(email=email).first()
         if user is None or not user.check_password(password):
+            record_failed_login(email)
             flash("Invalid e-mail or password.", "danger")
         elif not user.is_active:
             flash("This account has been deactivated by an administrator.", "warning")
         else:
+            clear_failed_logins(email)
             login_user(user, remember=remember)
             flash(f"Welcome back, {user.name}!", "success")
             next_page = request.args.get("next")

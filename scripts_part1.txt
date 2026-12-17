@@ -1,0 +1,43 @@
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<!-- Leaflet.draw JS -->
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script>
+(() => {
+  const optionsUrl = "{{ url_for('surveys.survey_options') }}";
+  const lookupUrl = "{{ url_for('surveys.survey_lookup') }}";
+  const selects = {
+    state: document.getElementById("state"),
+    district: document.getElementById("district"),
+    taluk: document.getElementById("taluk"),
+    village: document.getElementById("village"),
+    survey_number: document.getElementById("survey_number"),
+  };
+  const customFields = {
+    survey_number: document.getElementById("custom_survey_number"),
+    hissa_number: document.getElementById("hissa_number"),
+    owner_name: document.getElementById("owner_name"),
+  };
+  const customFieldsContainer = document.getElementById("custom-survey-fields");
+  const preloadedBadge = document.getElementById("preloaded-badge");
+  const surveyHint = document.getElementById("survey-hint");
+  const submitBtn = document.getElementById("run-survey-analysis");
+  const boundaryGeojsonInput = document.getElementById("boundary_geojson");
+  const areaDisplay = document.getElementById("area-display");
+  const areaAcresEl = document.getElementById("area-acres");
+  const map = L.map("survey-map").setView([20.5937, 78.9629], 5);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  let surveyLayer = null;
+  let drawnItems = new L.FeatureGroup();
+  map.addLayer(drawnItems);
+  const drawControl = new L.Control.Draw({
+    position: 'topleft',
+    draw: { polygon: { allowIntersection: false, showArea: true, metric: true, shapeOptions: { color: '#22c55e', weight: 3, fillColor: '#22c55e', fillOpacity: 0.22 } }, polyline: false, rectangle: false, circle: false, marker: false, circlemarker: false },
+    edit: { featureGroup: drawnItems, remove: true },
+  });
+  map.addControl(drawControl);
+  const btnDraw = document.getElementById("btn-draw-polygon");
+  const btnEdit = document.getElementById("btn-edit-polygon");
+  const btnDelete = document.getElementById("btn-delete-polygon");
+  function resetSelect(select, placeholder) { select.replaceChildren(new Option(placeholder, "")); select.value = ""; select.disabled = true; }
+  function populateSelect(select, values, placeholder) { select.replaceChildren(new Option(placeholder, "")); values.forEach((v) => select.add(new Option(v, v))); select.disabled = values.length === 0; }

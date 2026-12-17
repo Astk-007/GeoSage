@@ -1,0 +1,769 @@
+{
+  "Arunachal Pradesh": {
+    "districts": {
+      "Itanagar Capital Region": ["Itanagar", "Naharlagun"],
+      "Papum Pare": ["Itanagar", "Doimukh", "Sagalee"],
+      "Tawang": ["Tawang", "Lumla", "Mukto"],
+      "West Kameng": ["Bomdila", "Kalaktang", "Dirang"]
+    }
+  },
+  "Assam": {
+    "districts": {
+      "Kamrup Metropolitan": ["Guwahati", "Dispur", "Sonapur"],
+      "Dibrugarh": ["Dibrugarh", "Naharkatia", "Moran"],
+      "Nagaon": ["Nagaon", "Kaliabor", "Jamunamukh"]
+    }
+  },
+  "Bihar": {
+    "districts": {
+      "Patna": ["Patna Sadar", "Danapur", "Masaurhi"],
+      "Gaya": ["Gaya Sadar", "Bodh Gaya", "Sherghati"],
+      "Muzaffarpur": ["Muzaffarpur", "Kanti", "Sadar"]
+    }
+  },
+  "Delhi": {
+    "districts": {
+      "Central Delhi": ["Daryaganj", "Karol Bagh"],
+      "New Delhi": ["Chanakyapuri", "Connaught Place"],
+      "North Delhi": ["Narela", "Sadar Bazar"]
+    }
+  },
+  "Goa": {
+    "districts": {
+      "North Goa": ["Panaji", "Mapusa", "Bicholim"],
+      "South Goa": ["Margao", "Quepem", "Sanguem"]
+    }
+  },
+  "Gujarat": {
+    "districts": {
+      "Ahmedabad": ["Ahmedabad City", "Daskroi", "Sanand"],
+      "Surat": ["Surat City", "Bardoli", "Olpad"],
+      "Vadodara": ["Vadodara", "Padra", "Savli"]
+    }
+  },
+  "Haryana": {
+    "districts": {
+      "Gurugram": ["Gurugram", "Sohna", "Pataudi"],
+      "Faridabad": ["Faridabad", "Ballabgarh"],
+      "Ambala": ["Ambala", "Barara", "Naraingarh"]
+    }
+  },
+  "Andaman and Nicobar Islands": {
+    "districts": {
+      "Nicobar": [
+        "Car Nicobar",
+        "Nancowry",
+        "Great Nicobar"
+      ],
+      "North and Middle Andaman": [
+        "Diglipur",
+        "Mayabunder",
+        "Rangat"
+      ],
+      "South Andaman": [
+        "Port Blair",
+        "Ferrargunj",
+        "Little Andaman"
+      ]
+    }
+  },
+  "Andhra Pradesh": {
+    "districts": {
+      "Alluri Sitharama Raju": [
+        "Paderu",
+        "Rampachodavaram",
+        "Chintapalle"
+      ],
+      "Anakapalli": [
+        "Anakapalli",
+        "Narsipatnam",
+        "Chodavaram"
+      ],
+      "Anantapur": [
+        "Anantapur",
+        "Dharmavaram",
+        "Guntakal",
+        "Hindupur",
+        "Kalyandurg",
+        "Kadiri",
+        "Rayadurg",
+        "Tadipatri",
+        "Uravakonda"
+      ],
+      "Annamayya": [
+        "Rayachoti",
+        "Rajampet",
+        "Kodur"
+      ],
+      "Bapatla": [
+        "Bapatla",
+        "Chirala",
+        "Repalle"
+      ],
+      "Chittoor": [
+        "Chittoor",
+        "Palamaner",
+        "Puttur",
+        "Nagari",
+        "Srikalahasti"
+      ],
+      "East Godavari": [
+        "Rajahmundry",
+        "Kakinada",
+        "Amalapuram",
+        "Ramachandrapuram",
+        "Peddapuram",
+        "Razole"
+      ],
+      "Eluru": [
+        "Eluru",
+        "Jangareddigudem",
+        "Kovvur",
+        "Nidadavole"
+      ],
+      "Guntur": [
+        "Guntur",
+        "Narasaraopet",
+        "Tenali",
+        "Bapatla",
+        "Gurazala",
+        "Macherla",
+        "Ponnur",
+        "Repalle",
+        "Sattenapalle",
+        "Vinukonda"
+      ],
+      "Kakinada": [
+        "Kakinada",
+        "Peddapuram",
+        "Razole",
+        "Amalapuram"
+      ],
+      "Konaseema": [
+        "Amalapuram",
+        "Razole",
+        "Mummidivaram"
+      ],
+      "Krishna": [
+        "Vijayawada",
+        "Nuzvid",
+        "Gudivada",
+        "Machilipatnam",
+        "Avanigadda",
+        "Tiruvuru"
+      ],
+      "Kurnool": [
+        "Kurnool",
+        "Nandyal",
+        "Adoni",
+        "Dhone",
+        "Pattikonda",
+        "Yemmiganur",
+        "Allagadda",
+        "Atmakur"
+      ],
+      "Nandyal": [
+        "Nandyal",
+        "Allagadda",
+        "Atmakur",
+        "Dhone"
+      ],
+      "NTR": [
+        "Vijayawada",
+        "Nuzvid",
+        "Gudivada",
+        "Tiruvuru"
+      ],
+      "Palnadu": [
+        "Narasaraopet",
+        "Gurazala",
+        "Macherla",
+        "Vinukonda",
+        "Sattenapalle"
+      ],
+      "Prakasam": [
+        "Ongole",
+        "Chirala",
+        "Markapur",
+        "Kanigiri",
+        "Giddalur",
+        "Kandukur",
+        "Addanki",
+        "Darsi",
+        "Podili"
+      ],
+      "SPSR Nellore": [
+        "Nellore",
+        "Kavali",
+        "Gudur",
+        "Atmakur",
+        "Venkatagiri",
+        "Sullurpet",
+        "Naidupeta"
+      ],
+      "Sri Potti Sriramulu Nellore": [
+        "Nellore",
+        "Kavali",
+        "Gudur",
+        "Atmakur"
+      ],
+      "Srikakulam": [
+        "Srikakulam",
+        "Tekkali",
+        "Palasa",
+        "Ichchapuram",
+        "Rajam",
+        "Pathapatnam"
+      ],
+      "Sri Sathya Sai": [
+        "Puttaparthi",
+        "Dharmavaram",
+        "Kadiri",
+        "Penukonda"
+      ],
+      "Tirupati": [
+        "Tirupati",
+        "Srikalahasti",
+        "Satyavedu",
+        "Puttur"
+      ],
+      "Visakhapatnam": [
+        "Visakhapatnam",
+        "Bheemunipatnam",
+        "Anandapuram",
+        "Padmanabham"
+      ],
+      "Vizianagaram": [
+        "Vizianagaram",
+        "Parvathipuram",
+        "Bobbili",
+        "Salur",
+        "Cheepurupalli"
+      ],
+      "West Godavari": [
+        "Eluru",
+        "Bhimavaram",
+        "Narsapuram",
+        "Tadepalligudem",
+        "Palakollu",
+        "Tanuku"
+      ]
+    }
+  },
+  "Karnataka": {
+    "districts": {
+      "Bagalkot": [
+        "Bagalkot",
+        "Badami",
+        "Bilgi",
+        "Hunagund",
+        "Jamkhandi",
+        "Mudhol",
+        "Rabkavi Banhatti"
+      ],
+      "Ballari": [
+        "Ballari",
+        "Hospet",
+        "Sandur",
+        "Siruguppa",
+        "Kudligi",
+        "Hagaribommanahalli",
+        "Hadagali"
+      ],
+      "Belagavi": [
+        "Belagavi",
+        "Athani",
+        "Bailhongal",
+        "Chikodi",
+        "Gokak",
+        "Hukkeri",
+        "Khanapur",
+        "Ramdurg",
+        "Raybag",
+        "Saundatti-Yellamma"
+      ],
+      "Bengaluru Rural": [
+        "Doddaballapura",
+        "Devanahalli",
+        "Hosakote",
+        "Nelamangala"
+      ],
+      "Bengaluru Urban": [
+        "Bengaluru North",
+        "Bengaluru South",
+        "Bengaluru East",
+        "Yelahanka",
+        "Anekal"
+      ],
+      "Bidar": [
+        "Bidar",
+        "Bhalki",
+        "Aurad",
+        "Basavakalyan",
+        "Humnabad"
+      ],
+      "Chamarajanagar": [
+        "Chamarajanagar",
+        "Gundlupet",
+        "Kollegal",
+        "Yelandur"
+      ],
+      "Chikkaballapura": [
+        "Chikkaballapura",
+        "Gauribidanur",
+        "Bagepalli",
+        "Sidlaghatta",
+        "Chintamani"
+      ],
+      "Chikkamagaluru": [
+        "Chikkamagaluru",
+        "Kadur",
+        "Koppa",
+        "Mudigere",
+        "Narasimharajapura",
+        "Sringeri",
+        "Tarikere"
+      ],
+      "Chitradurga": [
+        "Chitradurga",
+        "Challakere",
+        "Hiriyur",
+        "Holalkere",
+        "Hosadurga",
+        "Molakalmuru"
+      ],
+      "Dakshina Kannada": [
+        "Mangaluru",
+        "Bantwal",
+        "Belthangady",
+        "Puttur",
+        "Sullia",
+        "Moodabidri",
+        "Kadaba"
+      ],
+      "Davangere": [
+        "Davangere",
+        "Harihar",
+        "Honnali",
+        "Channagiri",
+        "Jagalur",
+        "Harapanahalli"
+      ],
+      "Dharwad": [
+        "Dharwad",
+        "Hubli",
+        "Kalghatgi",
+        "Kundgol",
+        "Navalgund"
+      ],
+      "Gadag": [
+        "Gadag",
+        "Mundargi",
+        "Nargund",
+        "Ron",
+        "Shirahatti"
+      ],
+      "Hassan": [
+        "Hassan",
+        "Arsikere",
+        "Belur",
+        "Channarayapatna",
+        "Holenarasipura",
+        "Sakleshpur",
+        "Alur"
+      ],
+      "Haveri": [
+        "Haveri",
+        "Byadgi",
+        "Hangal",
+        "Hirekerur",
+        "Ranibennur",
+        "Savanur",
+        "Shiggaon"
+      ],
+      "Kalaburagi": [
+        "Kalaburagi",
+        "Afzalpur",
+        "Aland",
+        "Chincholi",
+        "Chittapur",
+        "Jevargi",
+        "Sedam"
+      ],
+      "Kodagu": [
+        "Madikeri",
+        "Somvarpet",
+        "Virajpet"
+      ],
+      "Kolar": [
+        "Kolar",
+        "Bangarapet",
+        "Malur",
+        "Mulbagal",
+        "Srinivaspur"
+      ],
+      "Koppal": [
+        "Koppal",
+        "Gangavati",
+        "Kushtagi",
+        "Yelburga",
+        "Kanakagiri"
+      ],
+      "Mandya": [
+        "Mandya",
+        "Maddur",
+        "Malavalli",
+        "Nagamangala",
+        "Krishnarajpet",
+        "Pandavapura",
+        "Srirangapatna"
+      ],
+      "Mysuru": [
+        "Mysuru",
+        "Hunsur",
+        "Krishnarajanagara",
+        "Nanjangud",
+        "Periyapatna",
+        "Tirumakudalu Narasipura",
+        "Heggadadevankote"
+      ],
+      "Raichur": [
+        "Raichur",
+        "Devadurga",
+        "Lingsugur",
+        "Manvi",
+        "Sindhanur",
+        "Maski"
+      ],
+      "Ramanagara": [
+        "Ramanagara",
+        "Channapatna",
+        "Kanakapura",
+        "Magadi"
+      ],
+      "Shivamogga": [
+        "Shivamogga",
+        "Bhadravati",
+        "Hosanagara",
+        "Sagar",
+        "Shikaripur",
+        "Soraba",
+        "Thirthahalli"
+      ],
+      "Tumakuru": [
+        "Tumakuru",
+        "Chiknayakanhalli",
+        "Gubbi",
+        "Koratagere",
+        "Kunigal",
+        "Madhugiri",
+        "Pavagada",
+        "Sira",
+        "Tiptur",
+        "Turuvekere"
+      ],
+      "Udupi": [
+        "Udupi",
+        "Karkala",
+        "Kundapura",
+        "Byndoor",
+        "Brahmavar",
+        "Hebri"
+      ],
+      "Uttara Kannada": [
+        "Karwar",
+        "Ankola",
+        "Bhatkal",
+        "Haliyal",
+        "Honnavar",
+        "Kumta",
+        "Mundgod",
+        "Siddapur",
+        "Sirsi",
+        "Supa",
+        "Yellapur"
+      ],
+      "Vijayanagara": [
+        "Hospet",
+        "Harapanahalli",
+        "Hagaribommanahalli",
+        "Kudligi",
+        "Kotturu",
+        "Hadagali"
+      ],
+      "Yadgir": [
+        "Yadgir",
+        "Shahapur",
+        "Shorapur",
+        "Wadagera",
+        "Gurmitkal"
+      ]
+    }
+  },
+  "Kerala": {
+    "districts": {
+      "Alappuzha": [
+        "Alappuzha",
+        "Chengannur",
+        "Cherthala",
+        "Karthikappally",
+        "Mavelikkara",
+        "Kuttanad"
+      ]
+    }
+  },
+  "Ladakh": {
+    "districts": {
+      "Leh": [
+        "Leh",
+        "Nubra",
+        "Khaltse",
+        "Nyoma",
+        "Durbuk",
+        "Kharu"
+      ],
+      "Kargil": [
+        "Kargil",
+        "Drass",
+        "Sankoo",
+        "Shakar-Chiktan",
+        "Taisuru",
+        "Zanskar"
+      ]
+    }
+  },
+  "Lakshadweep": {
+    "districts": {
+      "Lakshadweep": [
+        "Kavaratti",
+        "Amini",
+        "Andrott",
+        "Kadmat",
+        "Kiltan",
+        "Chetlat",
+        "Bitra"
+      ]
+    }
+  },
+  "Madhya Pradesh": {
+    "districts": {
+      "Agar Malwa": [
+        "Agar",
+        "Susner",
+        "Nalkheda",
+        "Badod"
+      ],
+      "Alirajpur": [
+        "Alirajpur",
+        "Jobat",
+        "Bhabra",
+        "Kathiwada",
+        "Sondwa"
+      ]
+    }
+  },
+  "Maharashtra": {
+    "districts": {
+      "Ahmednagar": [
+        "Ahmednagar",
+        "Sangamner",
+        "Shrirampur",
+        "Kopargaon",
+        "Rahata",
+        "Newasa",
+        "Shevgaon",
+        "Pathardi",
+        "Jamkhed",
+        "Karjat",
+        "Akole",
+        "Parner"
+      ]
+    }
+  },
+  "Manipur": {
+    "districts": {
+      "Bishnupur": [
+        "Bishnupur",
+        "Moirang",
+        "Nambol"
+      ]
+    }
+  },
+  "Meghalaya": {
+    "districts": {
+      "East Garo Hills": [
+        "Williamnagar",
+        "Rongjeng",
+        "Samanda"
+      ]
+    }
+  },
+  "Mizoram": {
+    "districts": {
+      "Aizawl": [
+        "Aizawl",
+        "Tlangnuam",
+        "Darlawn",
+        "Phullen",
+        "Thingsulthliah"
+      ]
+    }
+  },
+  "Nagaland": {
+    "districts": {
+      "Dimapur": [
+        "Dimapur",
+        "Chumoukedima",
+        "Dhansiripar",
+        "Medziphema",
+        "Nihokhu"
+      ]
+    }
+  },
+  "Odisha": {
+    "districts": {
+      "Angul": [
+        "Angul",
+        "Athmallik",
+        "Chhendipada",
+        "Talcher",
+        "Pallahara",
+        "Kishorenagar"
+      ]
+    }
+  },
+  "Puducherry": {
+    "districts": {
+      "Karaikal": [
+        "Karaikal",
+        "Neravy",
+        "Thirunallar"
+      ]
+    }
+  },
+  "Punjab": {
+    "districts": {
+      "Amritsar": [
+        "Amritsar",
+        "Ajnala",
+        "Baba Bakala",
+        "Majitha",
+        "Rajasansi",
+        "Tarn Taran",
+        "Patti",
+        "Khadoor Sahib"
+      ]
+    }
+  },
+  "Rajasthan": {
+    "districts": {
+      "Ajmer": [
+        "Ajmer",
+        "Kekri",
+        "Kishangarh",
+        "Masuda",
+        "Nasirabad",
+        "Peesangan",
+        "Sarwar",
+        "Vijaynagar",
+        "Beawar"
+      ]
+    }
+  },
+  "Sikkim": {
+    "districts": {
+      "Gangtok": [
+        "Gangtok",
+        "Pakhyong",
+        "Rangpo",
+        "Rhenock"
+      ]
+    }
+  },
+  "Tamil Nadu": {
+    "districts": {
+      "Ariyalur": [
+        "Ariyalur",
+        "Udayarpalayam",
+        "Sendurai"
+      ],
+      "Chengalpattu": [
+        "Chengalpattu",
+        "Madurantakam",
+        "Thirukalukundram",
+        "Cheyyur",
+        "Acharapakkam"
+      ]
+    }
+  },
+  "Telangana": {
+    "districts": {
+      "Adilabad": [
+        "Adilabad",
+        "Bela",
+        "Bheempur",
+        "Boath",
+        "Gudihathnoor",
+        "Ichoda",
+        "Jainad",
+        "Mavala",
+        "Narnoor",
+        "Neradigonda",
+        "Sirikonda",
+        "Tamsi",
+        "Utnoor"
+      ]
+    }
+  },
+  "Tripura": {
+    "districts": {
+      "Dhalai": [
+        "Ambassa",
+        "Gandachara",
+        "Kamalpur",
+        "Longtharai Valley",
+        "Raishyabari"
+      ]
+    }
+  },
+  "Uttar Pradesh": {
+    "districts": {
+      "Agra": [
+        "Agra",
+        "Etmadpur",
+        "Fatehabad",
+        "Kiraoli",
+        "Kheragarh",
+        "Bah",
+        "Jagner",
+        "Sadar",
+        "Firozabad"
+      ]
+    }
+  },
+  "Uttarakhand": {
+    "districts": {
+      "Almora": [
+        "Almora",
+        "Bhikiyasain",
+        "Chaukhutiya",
+        "Dwarahat",
+        "Jainti",
+        "Ranikhet",
+        "Syalde",
+        "Dhauladevi"
+      ]
+    }
+  },
+  "West Bengal": {
+    "districts": {
+      "Alipurduar": [
+        "Alipurduar",
+        "Falakata",
+        "Kumargram",
+        "Kalchini",
+        "Madarihat"
+      ]
+    }
+  }
+}

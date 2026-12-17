@@ -1,0 +1,131 @@
+{
+  "type": "FeatureCollection",
+  "name": "karnataka_surveys",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "district": "Bengaluru Rural",
+        "taluk": "Doddaballapura",
+        "hobli": "Tubagere",
+        "village": "Arshinkunte",
+        "survey_number": "42",
+        "hissa_number": "1",
+        "owner_name": "Nanjamma Gowda",
+        "extent_acres": 2.75
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [77.5350, 13.3230],
+            [77.5378, 13.3230],
+            [77.5378, 13.3254],
+            [77.5350, 13.3254],
+            [77.5350, 13.3230]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "district": "Bengaluru Rural",
+        "taluk": "Nelamangala",
+        "hobli": "Tyamagondlu",
+        "village": "Heggadahalli",
+        "survey_number": "87",
+        "hissa_number": "2",
+        "owner_name": "Ramakrishna Reddy",
+        "extent_acres": 1.95
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [77.3280, 13.1160],
+            [77.3306, 13.1160],
+            [77.3306, 13.1182],
+            [77.3280, 13.1182],
+            [77.3280, 13.1160]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "district": "Mandya",
+        "taluk": "Maddur",
+        "hobli": "Kadaluru",
+        "village": "Kestur",
+        "survey_number": "125",
+        "hissa_number": "3",
+        "owner_name": "Lakshmamma",
+        "extent_acres": 3.40
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [77.0740, 12.5650],
+            [77.0772, 12.5650],
+            [77.0772, 12.5680],
+            [77.0740, 12.5680],
+            [77.0740, 12.5650]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "district": "Mandya",
+        "taluk": "Mandya",
+        "hobli": "Kothathi",
+        "village": "Doddamulagudu",
+        "survey_number": "58",
+        "hissa_number": "1",
+        "owner_name": "Mahadeva Swamy",
+        "extent_acres": 4.10
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.8760, 12.5090],
+            [76.8795, 12.5090],
+            [76.8795, 12.5124],
+            [76.8760, 12.5124],
+            [76.8760, 12.5090]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "district": "Mandya",
+        "taluk": "Srirangapatna",
+        "hobli": "Yeliyur",
+        "village": "Kikkeri",
+        "survey_number": "203",
+        "hissa_number": "4",
+        "owner_name": "Shivanna",
+        "extent_acres": 2.25
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [76.6640, 12.4240],
+            [76.6670, 12.4240],
+            [76.6670, 12.4270],
+            [76.6640, 12.4270],
+            [76.6640, 12.4240]
+          ]
+        ]
+      }
+    }
+  ]
+}

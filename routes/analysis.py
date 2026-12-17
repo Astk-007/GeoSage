@@ -114,6 +114,112 @@ def _previous_changes(parcel, exclude_id=None):
     return values
 
 
+def _execute_analysis(analysis, parcel):
+    """Run and persist one analysis using the shared pipeline."""
+    old_img = db.session.get(LandImage, analysis.old_image_id)
+    new_img = db.session.get(LandImage, analysis.new_image_id)
+    started = time.perf_counter()
+    try:
+        storage = current_app.extensions["geosage_storage"]
+        result = run_analysis(
+            storage.read_bytes(old_img.image_path),
+            storage.read_bytes(new_img.image_path),
+            Path(current_app.config["HEATMAP_FOLDER"]).parent,
+            analysis.id,
+            previous_changes=_previous_changes(parcel),
+            boundary_iou=_latest_boundary_iou(parcel),
+            storage=storage,
+        )
+    except (ImageError, OSError, cv2.error, StorageError) as exc:
+        current_app.logger.exception("Analysis %s processing failed", analysis.id)
+        processing_seconds = round(time.perf_counter() - started, 2)
+        analysis.processing_metadata = json.dumps({
+            "status": "comparison_failed",
+            "error": str(exc),
+            "processing_seconds": processing_seconds,
+            "note": "No measurements were produced because image processing failed.",
+        })
+        analysis.review_priority = "insufficient_data"
+        analysis.result_summary = f"Comparison failed: {exc}"
+        db.session.commit()
+        return "processing_error"
+
+    analysis.processing_metadata = json.dumps({
+        "status": result["status"],
+        "registration": result["registration"],
+        "quality": result["quality"],
+        "processing_seconds": result["processing_seconds"],
+        "change": result.get("change"),
+        "error": (result.get("explanation", {}).get("reason")
+                  if result["status"] == "registration_failed"
+                  else result.get("reason")),
+        "note": result.get("change", {}).get("note"),
+    })
+    analysis.artifacts = json.dumps(result.get("artifacts", {}))
+
+    if result["status"] == "ok":
+        analysis.change_percentage = result["change"]["change_percentage"]
+        analysis.review_priority = result["priority"]["label"]
+        summary_bits = [
+            f"Visual change {result['change']['change_percentage']:.2f}% of the "
+            f"valid comparison area ({result['change']['changed_pixels']:,} of "
+            f"{result['change']['valid_pixels']:,} px changed).",
+            f"{len(result['regions'])} region(s) flagged.",
+            f"Review priority: {result['priority']['label']}.",
+        ]
+        if result["change"].get("note"):
+            summary_bits.append(result["change"]["note"])
+        analysis.result_summary = " ".join(summary_bits)
+
+        for region in result["regions"]:
+            db.session.add(DetectedRegion(
+                analysis=analysis,
+                region_type="visual_change",
+                pixel_area=region["pixel_area"],
+                geographic_area=None,
+                confidence=None,
+                priority=region["priority"],
+                explanation=region["explanation"]["reason"],
+                bbox=json.dumps(region["bbox"]),
+                centroid=json.dumps(region["centroid"]),
+                mean_intensity=region["mean_intensity"],
+                detection_method=region["detection_method"],
+            ))
+
+        for observation in result["landuse"]["transitions"]:
+            db.session.add(LandUseObservation(
+                analysis_id=analysis.id,
+                category=observation["category"],
+                old_proportion=observation["old"],
+                new_proportion=observation["new"],
+                delta_proportion=observation["delta"],
+            ))
+        analysis.result_summary += " " + _landuse_summary(result["landuse"])
+
+        db.session.add(ReviewRecord(
+            analysis=analysis,
+            reviewer=current_user,
+            review_status=ReviewRecord.STATUS_PENDING,
+            previous_status=None,
+            comments="Initial status after analysis.",
+        ))
+        db.session.commit()
+        return "ok"
+
+    if result["status"] == "registration_failed":
+        analysis.result_summary = (
+            "Registration failed - no change measurement produced. "
+            + result["explanation"]["reason"]
+        )
+        analysis.review_priority = "insufficient_data"
+        analysis.change_percentage = None
+    else:
+        analysis.result_summary = "Comparison failed: " + result.get("reason", "")
+        analysis.review_priority = "insufficient_data"
+    db.session.commit()
+    return result["status"]
+
+
 @analysis_bp.route("/new", methods=["GET", "POST"])
 @login_required
 def new_analysis():
@@ -180,118 +286,27 @@ def new_analysis():
     db.session.add(analysis)
     db.session.commit()
 
-    # ---- Run the pipeline (synchronous; downscaled images keep this fast) ----
-    old_img = db.session.get(LandImage, old_image_id)
-    new_img = db.session.get(LandImage, new_image_id)
-    started = time.perf_counter()
-    try:
-        storage = current_app.extensions["geosage_storage"]
-        result = run_analysis(
-            storage.read_bytes(old_img.image_path),
-            storage.read_bytes(new_img.image_path),
-            Path(current_app.config["HEATMAP_FOLDER"]).parent,  # outputs/
-            analysis.id,
-            previous_changes=_previous_changes(parcel),
-            boundary_iou=_latest_boundary_iou(parcel),
-            storage=storage,
-        )
-    except (ImageError, OSError, cv2.error, StorageError) as exc:
-        current_app.logger.exception("Analysis %s processing failed", analysis.id)
-        processing_seconds = round(time.perf_counter() - started, 2)
-        analysis.processing_metadata = json.dumps({
-            "status": "comparison_failed",
-            "error": str(exc),
-            "processing_seconds": processing_seconds,
-            "note": "No measurements were produced because image processing failed.",
-        })
-        analysis.review_priority = "insufficient_data"
-        analysis.result_summary = f"Comparison failed: {exc}"
-        db.session.commit()
-        if boundary_error:
-            flash(boundary_error, "warning")
-        flash("Image comparison failed. See the analysis details for the error.",
-              "danger")
-        return redirect(url_for("analysis.analysis_detail", analysis_id=analysis.id))
-
-    # ---- Persist --------------------------------------------------------------
-    analysis.processing_metadata = json.dumps({
-        "status": result["status"],
-        "registration": result["registration"],
-        "quality": result["quality"],
-        "processing_seconds": result["processing_seconds"],
-        "change": result.get("change"),
-        "error": (result.get("explanation", {}).get("reason")
-                  if result["status"] == "registration_failed"
-                  else result.get("reason")),
-        "note": result.get("change", {}).get("note"),
-    })
-    analysis.artifacts = json.dumps(result.get("artifacts", {}))
-
-    if result["status"] == "ok":
-        analysis.change_percentage = result["change"]["change_percentage"]
-        analysis.review_priority = result["priority"]["label"]
-        summary_bits = [
-            f"Visual change {result['change']['change_percentage']:.2f}% of the "
-            f"valid comparison area ({result['change']['changed_pixels']:,} of "
-            f"{result['change']['valid_pixels']:,} px changed).",
-            f"{len(result['regions'])} region(s) flagged.",
-            f"Review priority: {result['priority']['label']}.",
-        ]
-        if result["change"].get("note"):
-            summary_bits.append(result["change"]["note"])
-        analysis.result_summary = " ".join(summary_bits)
-
-        for index, region in enumerate(result["regions"], start=1):
-            db.session.add(DetectedRegion(
-                analysis=analysis,
-                region_type="visual_change",
-                pixel_area=region["pixel_area"],
-                geographic_area=None,  # set only with a valid scale (never invented)
-                confidence=None,       # classical CV carries no calibrated confidence
-                priority=region["priority"],
-                explanation=region["explanation"]["reason"],
-                bbox=json.dumps(region["bbox"]),
-                centroid=json.dumps(region["centroid"]),
-                mean_intensity=region["mean_intensity"],
-                detection_method=region["detection_method"],
-            ))
-
-        for observation in result["landuse"]["transitions"]:
-            db.session.add(LandUseObservation(
-                analysis_id=analysis.id,
-                category=observation["category"],
-                old_proportion=observation["old"],
-                new_proportion=observation["new"],
-                delta_proportion=observation["delta"],
-            ))
-        analysis.result_summary += " " + _landuse_summary(result["landuse"])
-
-        db.session.add(ReviewRecord(analysis=analysis, reviewer=current_user,
-                                    review_status=ReviewRecord.STATUS_PENDING,
-                                    previous_status=None,
-                                    comments="Initial status after analysis."))
-        db.session.commit()
-
+    status = _execute_analysis(analysis, parcel)
+    if status == "ok":
         flash("Analysis complete. Results below are visual-change findings, "
               "not confirmed land changes.", "success")
         return redirect(url_for("analysis.analysis_detail", analysis_id=analysis.id))
 
-    if result["status"] == "registration_failed":
-        analysis.result_summary = (
-            "Registration failed - no change measurement produced. "
-            + result["explanation"]["reason"]
-        )
-        analysis.review_priority = "insufficient_data"
-        analysis.change_percentage = None
-    else:
-        analysis.result_summary = "Comparison failed: " + result.get("reason", "")
-        analysis.review_priority = "insufficient_data"
-    db.session.commit()
-
     if boundary_error:
         flash(boundary_error, "warning")
-    flash("Analysis recorded with limitations - see the details.", "warning")
+    if status == "processing_error":
+        flash("Image comparison failed. See the analysis details for the error.",
+              "danger")
+    else:
+        flash("Analysis recorded with limitations - see the details.", "warning")
     return redirect(url_for("analysis.analysis_detail", analysis_id=analysis.id))
+
+
+@analysis_bp.route("/survey")
+@login_required
+def survey_analysis():
+    """Render the unified survey lookup and change-analysis workflow."""
+    return render_template("analysis/survey_analysis.html")
 
 
 @analysis_bp.route("/api/parcels/<int:parcel_id>/images")

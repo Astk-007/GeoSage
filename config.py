@@ -93,6 +93,9 @@ class ProductionConfig(Config):
     TESTING = False
     SECRET_KEY = os.environ.get("SECRET_KEY")
     SEED_DEMO_USERS = False  # Don't auto-create demo accounts in production
+    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
 
 
 # Name used in FLASK_CONFIG environment variable -> config class

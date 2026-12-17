@@ -162,7 +162,8 @@ def _source_image_table(analysis, styles):
 
 
 def _kv_table(pairs):
-    table = Table([[Paragraph(f"<b>{k}</b>", _styles()["Normal"]), str(v)]
+    table = Table([[Paragraph(f"<b>{escape(str(k))}</b>", _styles()["Normal"]),
+                    escape(str(v))]
                    for k, v in pairs], colWidths=[5.2 * cm, 12 * cm])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#eef4f1")),
@@ -311,7 +312,7 @@ def generate_report(analysis):
             story.append(KeepTogether([
                 Paragraph(f"<b>Why was region {index} flagged?</b>",
                           styles["Heading4"]),
-                Paragraph(region.explanation or "No explanation stored.",
+                Paragraph(escape(region.explanation or "No explanation stored."),
                           styles["Normal"]),
                 Paragraph("Limitations: visual pixel change only; seasonal, "
                           "shadow and illumination effects are mitigated but "
@@ -387,7 +388,7 @@ def generate_report(analysis):
             ("Screening priority", boundary.get("priority", "—").title()),
         ]))
         story.append(Spacer(1, 4))
-        story.append(Paragraph(boundary.get("note", ""), styles["SmallGrey"]))
+        story.append(Paragraph(escape(boundary.get("note", "")), styles["SmallGrey"]))
     else:
         story.append(Paragraph("No boundary comparison has been run for this "
                                "parcel's analyses.", styles["Normal"]))
@@ -438,8 +439,9 @@ def generate_report(analysis):
         "legal conclusions.", styles["Normal"]))
     story.append(Spacer(1, 10))
     story.append(Paragraph("9. Final Findings", styles["H2Brand"]))
-    story.append(Paragraph(analysis.result_summary or
-                           "No summary stored for this analysis.", styles["Normal"]))
+    story.append(Paragraph(escape(analysis.result_summary or
+                                  "No summary stored for this analysis."),
+                           styles["Normal"]))
     story.append(Spacer(1, 14))
     story.append(Paragraph(
         "<b>Verification required:</b> this report must be reviewed by an "

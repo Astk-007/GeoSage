@@ -6,7 +6,7 @@ deactivate/reactivate accounts, and switch roles between analyst and
 admin. Deactivated users cannot log in (Flask-Login honours is_active).
 """
 from flask import Blueprint, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required
 
 from database.db import db
 from routes.helpers import all_users, is_admin

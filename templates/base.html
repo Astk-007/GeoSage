@@ -21,8 +21,9 @@
   <nav>
     <a href="/dashboard" class="{{ 'active' if request.path == '/dashboard' }}"><i class="bi bi-grid-1x2"></i> Dashboard</a>
     <a href="/analysis/new" class="{{ 'active' if request.path == '/analysis/new' }}"><i class="bi bi-plus-circle"></i> New Analysis</a>
+    <a href="/analysis/survey" class="{{ 'active' if request.path == '/analysis/survey' }}"><i class="bi bi-map"></i> Survey Lookup</a>
     <a href="/parcels/" class="{{ 'active' if request.path.startswith('/parcels') }}"><i class="bi bi-geo-alt"></i> Land Parcels</a>
-    <a href="/analysis/" class="{{ 'active' if request.path.startswith('/analysis') and request.path != '/analysis/new' }}"><i class="bi bi-images"></i> Image Comparison</a>
+    <a href="/analysis/" class="{{ 'active' if request.path.startswith('/analysis') and request.path not in ['/analysis/new', '/analysis/survey'] }}"><i class="bi bi-images"></i> Image Comparison</a>
     <a href="/boundaries/" class="{{ 'active' if request.path.startswith('/boundaries') }}"><i class="bi bi-bounding-box-circles"></i> Boundary Verification</a>
     <a href="/landuse/" class="{{ 'active' if request.path.startswith('/landuse') }}"><i class="bi bi-tree"></i> Land-Use Monitoring</a>
     <a href="/history/" class="{{ 'active' if request.path.startswith('/history') }}"><i class="bi bi-clock-history"></i> Historical Timeline</a>

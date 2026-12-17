@@ -1,0 +1,20 @@
+# Part 4: Build the scripts block (continued)
+lines = []
+lines.append('  customFields.survey_number.addEventListener("input", () => { selects.survey_number.value = customFields.survey_number.value || ""; });')
+lines.append('  const bua = document.getElementById("boundary-upload-area"); const bfi = document.getElementById("boundary_file");')
+lines.append('  bua.addEventListener("click", () => bfi.click());')
+lines.append('  bua.addEventListener("dragover", e => { e.preventDefault(); bua.classList.add("dragover"); });')
+lines.append('  bua.addEventListener("dragleave", () => bua.classList.remove("dragover"));')
+lines.append('  bua.addEventListener("drop", e => { e.preventDefault(); bua.classList.remove("dragover"); bfi.files = e.dataTransfer.files; handleBoundaryFile(bfi.files[0]); });')
+lines.append('  bfi.addEventListener("change", () => handleBoundaryFile(bfi.files[0]));')
+lines.append('  async function handleBoundaryFile(file) { if (!file) return; try { const t = await file.text(); const d = JSON.parse(t); let g = null; if (d.type === "FeatureCollection" && d.features.length) g = d.features[0].geometry; else if (d.type === "Feature") g = d.geometry; else if (d.type === "Polygon" || d.type === "MultiPolygon") g = d; else throw new Error("Unsupported GeoJSON type."); if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) throw new Error("Only Polygon/MultiPolygon supported."); clearSurvey(); drawnItems.clearLayers(); const lyr = L.geoJSON(g, { style: { color: "#22c55e", weight: 3, fillColor: "#22c55e", fillOpacity: 0.22 } }); drawnItems.addLayer(lyr); map.fitBounds(lyr.getBounds(), { padding: [24, 24] }); updateAreaDisplay(lyr); customFieldsContainer.hidden = false; preloadedBadge.hidden = true; selects.survey_number.disabled = true; selects.survey_number.value = ""; surveyHint.textContent = "Custom mode: Boundary loaded from file. Enter survey details below."; GeoSage.toast("Boundary loaded successfully.", "success"); } catch (e) { GeoSage.toast(`Invalid boundary file: ${e.message}`, "danger"); } }')
+lines.append('  const pu = {}; ["old","new"].forEach(s => { const inp = document.getElementById(`${s}_image`); const prev = document.getElementById(`${s}-preview`); inp.addEventListener("change", () => { if (pu[s]) URL.revokeObjectURL(pu[s]); const f = inp.files[0]; if (!f) { prev.innerHTML = `<span class="text-muted small">${s==="old"?"Baseline":"Current"} preview</span>`; updateSubmitButton(); return; } pu[s] = URL.createObjectURL(f); prev.replaceChildren(); const img = document.createElement("img"); img.src = pu[s]; img.alt = `${s==="old"?"Baseline":"Current"} image preview`; prev.appendChild(img); updateSubmitButton(); }); });')
+lines.append('  document.getElementById("survey-analysis-form").addEventListener("submit", e => { const f = e.currentTarget; if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); return; } if (!boundaryGeojsonInput.value) { e.preventDefault(); GeoSage.toast("Please select a preloaded survey, draw a boundary, or upload a boundary file.", "danger"); return; } const btn = document.getElementById("run-survey-analysis"); btn.disabled = true; btn.innerHTML = \'<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Running analysis...\'; document.getElementById("survey-processing-status").hidden = false; });')
+lines.append('  fetchJson(optionsUrl).then(d => populateSelect(selects.state, d.states || [], "Select state...")).catch(e => { resetSelect(selects.state, "States unavailable"); GeoSage.toast(e.message || "Could not load states.", "danger"); });')
+lines.append('})();')
+lines.append('</script>')
+lines.append('{% endblock %}')
+
+with open('scripts_part4.txt', 'w', encoding='utf-8') as f:
+    f.write('\n'.join(lines))
+print('Scripts Part 4 written')

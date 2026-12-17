@@ -1,0 +1,41 @@
+          <div id="custom-survey-fields" class="custom-survey-fields hidden mt-3">
+            <h6 class="mb-3"><i class="bi bi-pencil-square"></i> Custom Survey Details</h6>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="custom_survey_number">Survey Number <span class="text-danger">*</span></label>
+                <input type="text" id="custom_survey_number" name="survey_number" class="form-control" placeholder="e.g., 125">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="hissa_number">Hissa Number</label>
+                <input type="text" id="hissa_number" name="hissa_number" class="form-control" placeholder="e.g., 1, 2A, 3B">
+              </div>
+              <div class="col-md-12">
+                <label class="form-label" for="owner_name">Owner Name</label>
+                <input type="text" id="owner_name" name="owner_name" class="form-control" placeholder="Land owner name (optional)">
+              </div>
+            </div>
+          </div>
+          <div class="survey-map-shell mb-3 position-relative">
+            <div id="survey-map" aria-label="Survey boundary map"></div>
+            <div class="position-absolute top-0 end-0 m-2" style="z-index: 1000;">
+              <div class="btn-group" role="group">
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-draw-polygon" title="Draw polygon" disabled><i class="bi bi-vector-pen"></i> Draw</button>
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-edit-polygon" title="Edit polygon" disabled hidden><i class="bi bi-pencil"></i> Edit</button>
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-delete-polygon" title="Delete polygon" disabled hidden><i class="bi bi-trash"></i> Delete</button>
+              </div>
+            </div>
+            <div class="position-absolute bottom-0 start-0 m-2" style="z-index: 1000;">
+              <div class="badge bg-dark bg-opacity-75 p-2 area-display" id="area-display" hidden>
+                <i class="bi bi-rulers"></i> Area: <span id="area-acres">0</span> acres
+              </div>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Or upload boundary file (GeoJSON / KML)</label>
+            <div class="boundary-upload-area" id="boundary-upload-area">
+              <input type="file" id="boundary_file" name="boundary_file" class="d-none" accept=".geojson,.json,.kml">
+              <i class="bi bi-cloud-upload fs-1 text-muted"></i>
+              <p class="mt-2 mb-0 text-muted">Drag & drop or click to upload a GeoJSON/KML boundary file</p>
+              <small class="text-muted">File will replace any drawn polygon</small>
+            </div>
+          </div>

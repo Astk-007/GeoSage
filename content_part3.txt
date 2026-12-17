@@ -1,0 +1,48 @@
+          <div id="survey-metadata" class="survey-meta-grid" hidden>
+            <div class="survey-meta-item"><span>Owner</span><strong id="meta-owner">-</strong></div>
+            <div class="survey-meta-item"><span>Extent</span><strong id="meta-extent">-</strong></div>
+            <div class="survey-meta-item"><span>Hobli</span><strong id="meta-hobli">-</strong></div>
+            <div class="survey-meta-item"><span>Hissa</span><strong id="meta-hissa">-</strong></div>
+          </div>
+          <p class="survey-legend mb-0 mt-3"><i class="bi bi-info-circle"></i> The displayed polygon is a sample boundary for software demonstration, not a legal land record.</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-5">
+      <section class="card-gs h-100">
+        <div class="card-header-gs">
+          <h5><i class="bi bi-images"></i> Baseline & current captures</h5>
+        </div>
+        <div class="card-body-gs">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="old_image">Old Image (Baseline)</label>
+              <div id="old-preview" class="survey-preview mb-3">
+                <span class="text-muted small">Baseline preview</span>
+              </div>
+              <input id="old_image" name="old_image" type="file" class="form-control" accept=".jpg,.jpeg,.png,.tif,.tiff" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="new_image">New Image (Current)</label>
+              <div id="new-preview" class="survey-preview mb-3">
+                <span class="text-muted small">Current preview</span>
+              </div>
+              <input id="new_image" name="new_image" type="file" class="form-control" accept=".jpg,.jpeg,.png,.tif,.tiff" required>
+            </div>
+          </div>
+
+          <div id="survey-processing-status" class="alert alert-info d-flex align-items-center gap-2 mt-4" role="status" aria-live="polite" hidden>
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <span>Running registration, change detection, heatmap, land-use, and priority analysis...</span>
+          </div>
+          <button id="run-survey-analysis" type="submit" class="btn btn-gs w-100 mt-4" disabled>
+            <i class="bi bi-play-fill"></i> Run Change & Boundary Analysis
+          </button>
+          <p class="small text-muted mt-3 mb-0">Uploads use the same extension, image-content, dimension, and size validation as the standard image workflow.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</form>
+{% endblock %}
