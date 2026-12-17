@@ -413,3 +413,66 @@ def test_AA_PERF_001_health_concurrent_request_smoke(app):
     assert all(status == 200 for status, _ in results)
     assert max(elapsed for _, elapsed in results) < 5.0
     assert total < 10.0
+
+
+# --- Tests for Phase 2: Advanced GIS and Boundary Intelligence ---
+
+
+def test_AA_GIS_008_multipolygon_geojson_parses(app):
+    """AD-008: GeoJSON MultiPolygon is parsed correctly."""
+    geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "MultiPolygon",
+                    "coordinates": [
+                        [[[75, 15], [75.01, 15], [75.01, 15.01], [75, 15.01], [75, 15]]],
+                        [[[75.02, 15.02], [75.03, 15.02], [75.03, 15.03], [75.02, 15.03], [75.02, 15.02]]]
+                    ]
+                },
+                "properties": {}
+            }
+        ]
+    }
+    import json
+    from modules.boundaries import parse_geojson
+    
+    polygons, crs_name = parse_geojson(json.dumps(geojson))
+    assert len(polygons) == 2
+    assert all(p.is_valid for p in polygons)
+    assert crs_name == "EPSG:4326 (GeoJSON default)"
+
+
+def test_AA_GIS_009_multipolygon_comparison(app):
+    """AD-009: MultiPolygon comparison works correctly."""
+    from modules.boundaries import compare_multipolygons, geojson_from_coords
+    from shapely.geometry import Polygon
+    
+    poly1 = geojson_from_coords([(75, 15), (75.01, 15), (75.01, 15.01), (75, 15.01), (75, 15)], space="geographic")
+    poly2 = geojson_from_coords([(75.001, 15.001), (75.011, 15.001), (75.011, 15.011), (75.001, 15.011), (75.001, 15.001)], space="geographic")
+    
+    result = compare_multipolygons([poly1], [poly2], space="geographic")
+    assert "iou" in result
+    assert 0 <= result["iou"] <= 1
+
+
+def test_AA_GIS_010_kml_multigeometry_parses(app):
+    """AD-010: KML MultiGeometry with multiple Polygons is parsed."""
+    kml = """<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+<Placemark><MultiGeometry>
+<Polygon><outerBoundaryIs><LinearRing><coordinates>
+75,15,0 75.01,15,0 75.01,15.01,0 75,15.01,0 75,15,0
+</coordinates></LinearRing></outerBoundaryIs></Polygon>
+<Polygon><outerBoundaryIs><LinearRing><coordinates>
+75.02,15.02,0 75.03,15.02,0 75.03,15.03,0 75.02,15.03,0 75.02,15.02,0
+</coordinates></LinearRing></outerBoundaryIs></Polygon>
+</MultiGeometry></Placemark></Document></kml>"""
+    
+    from modules.boundaries import parse_kml
+    polygons, crs_name = parse_kml(kml)
+    assert len(polygons) == 2
+    assert all(p.is_valid for p in polygons)
+    assert crs_name == "EPSG:4326 (KML default)"

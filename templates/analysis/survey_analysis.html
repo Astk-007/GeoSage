@@ -215,7 +215,27 @@
   async function fetchJson(url) { const r = await fetch(url, { headers: { "Accept": "application/json" } }); const d = r.headers.get("content-type")?.includes("application/json") ? await r.json() : {}; if (!r.ok) throw new Error(d.error || `Request failed (${r.status}).`); return d; }
   function clearSurvey() { if (surveyLayer) { map.removeLayer(surveyLayer); surveyLayer = null; } drawnItems.clearLayers(); document.getElementById("survey-metadata").hidden = true; areaDisplay.hidden = true; boundaryGeojsonInput.value = ""; }
   function updateSubmitButton() { const hb = boundaryGeojsonInput.value !== ""; const hi = document.getElementById("old_image").files.length > 0 && document.getElementById("new_image").files.length > 0; submitBtn.disabled = !(hb && hi); }
-  function calculateAreaAcres(layer) { if (!layer) return 0; const ll = layer.getLatLngs ? layer.getLatLngs()[0] : layer.getLatLngs(); if (!ll || ll.length < 3) return 0; let a = 0; for (let i = 0, j = ll.length - 1; i < ll.length; j = i++) { const p1 = ll[i], p2 = ll[j]; a += (p2.lng - p1.lng) * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180)); } a = Math.abs(a * 6378137 * 6378137 / 2); return a / 4046.86; }
+  // Nominatim geocoding cache to avoid rate limiting
+  const nominatimCache = new Map();
+  const NOMINATIM_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+  // Improved area calculation using spherical geometry with better precision
+  function calculateAreaAcres(layer) { 
+    if (!layer) return 0; 
+    const ll = layer.getLatLngs ? layer.getLatLngs()[0] : layer.getLatLngs(); 
+    if (!ll || ll.length < 3) return 0; 
+    let a = 0; 
+    const R = 6378137; // Earth radius in meters
+    for (let i = 0, j = ll.length - 1; i < ll.length; j = i++) { 
+      const p1 = ll[i], p2 = ll[j]; 
+      const lat1 = p1.lat * Math.PI / 180;
+      const lat2 = p2.lat * Math.PI / 180;
+      const dLng = (p2.lng - p1.lng) * Math.PI / 180;
+      a += dLng * (2 + Math.sin(lat1) + Math.sin(lat2)); 
+    } 
+    a = Math.abs(a * R * R / 2); 
+    return a / 4046.86; // Convert m² to acres
+  }
   function updateAreaDisplay(layer) { const ac = calculateAreaAcres(layer); if (ac > 0) { areaAcresEl.textContent = ac.toFixed(2); areaDisplay.hidden = false; } else { areaDisplay.hidden = true; } if (layer && layer.toGeoJSON) boundaryGeojsonInput.value = JSON.stringify(layer.toGeoJSON().geometry); updateSubmitButton(); }
   map.on(L.Draw.Event.CREATED, (e) => { drawnItems.clearLayers(); drawnItems.addLayer(e.layer); updateAreaDisplay(e.layer); btnDraw.hidden = true; btnEdit.hidden = false; btnDelete.hidden = false; customFieldsContainer.hidden = false; preloadedBadge.hidden = true; selects.survey_number.disabled = true; selects.survey_number.value = ""; surveyHint.textContent = "Custom mode: Draw a polygon or upload a boundary file. Enter survey details below."; });
   map.on(L.Draw.Event.EDITED, (e) => { e.layers.eachLayer(updateAreaDisplay); });
@@ -223,7 +243,35 @@
   btnDraw.addEventListener("click", () => { drawControl._toolbars.draw._modes.polygon.handler.enable(); btnDraw.hidden = true; btnEdit.hidden = false; btnDelete.hidden = false; });
   btnEdit.addEventListener("click", () => { drawControl._toolbars.edit._modes.edit.handler.enable(); });
   btnDelete.addEventListener("click", () => { drawControl._toolbars.edit._modes.remove.handler.enable(); });
-  async function panToLocation(q) { try { const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&countrycodes=in`); const d = await r.json(); if (d.length) { const lat = parseFloat(d[0].lat), lon = parseFloat(d[0].lon); map.setView([lat, lon], 12); if (window._nominatimMarker) map.removeLayer(window._nominatimMarker); window._nominatimMarker = L.marker([lat, lon], { icon: L.divIcon({ className: 'nominatim-marker', html: '<i class="bi bi-geo-alt-fill" style="font-size: 24px; color: #ef4444;"></i>', iconSize: [24, 24] }) }).addTo(map); window._nominatimMarker.bindPopup(d[0].display_name).openPopup(); } } catch (e) { console.warn("Nominatim failed:", e); } }
+  async function panToLocation(q) { 
+    // Check cache first
+    const cacheKey = q.toLowerCase();
+    const cached = nominatimCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < NOMINATIM_CACHE_TTL) {
+      const { lat, lon, display_name } = cached.data;
+      map.setView([lat, lon], 12);
+      if (window._nominatimMarker) map.removeLayer(window._nominatimMarker);
+      window._nominatimMarker = L.marker([lat, lon], { icon: L.divIcon({ className: 'nominatim-marker', html: '<i class="bi bi-geo-alt-fill" style="font-size: 24px; color: #ef4444;"></i>', iconSize: [24, 24] }) }).addTo(map);
+      window._nominatimMarker.bindPopup(display_name).openPopup();
+      return;
+    }
+    
+    try { 
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&countrycodes=in`); 
+      const d = await r.json(); 
+      if (d.length) { 
+        const lat = parseFloat(d[0].lat), lon = parseFloat(d[0].lon); 
+        // Cache the result
+        nominatimCache.set(cacheKey, { data: { lat, lon, display_name: d[0].display_name }, timestamp: Date.now() });
+        map.setView([lat, lon], 12); 
+        if (window._nominatimMarker) map.removeLayer(window._nominatimMarker); 
+        window._nominatimMarker = L.marker([lat, lon], { icon: L.divIcon({ className: 'nominatim-marker', html: '<i class="bi bi-geo-alt-fill" style="font-size: 24px; color: #ef4444;"></i>', iconSize: [24, 24] }) }).addTo(map); 
+        window._nominatimMarker.bindPopup(d[0].display_name).openPopup(); 
+      } 
+    } catch (e) { 
+      console.warn("Nominatim failed:", e); 
+    } 
+  }
   async function loadOptions(tl) { const p = new URLSearchParams(); ["state","district","taluk","village"].forEach(k => { const el = selects[k] || document.getElementById(k); if (el && el.value) p.set(k, el.value); }); try { const d = await fetchJson(`${optionsUrl}?${p}`); const km = { district: "districts", taluk: "taluks", village: "villages", survey_number: "survey_numbers" }; const ph = { district: "Select district...", taluk: "Select taluk...", village: "Enter village name", survey_number: "Select survey number..." }; const ts = selects[tl] || document.getElementById(tl); if (tl === "village") { ts.disabled = false; ts.placeholder = "Enter village name"; } else { populateSelect(ts, d[km[tl]] || [], ph[tl] || "Select..."); } } catch (e) { const ts = selects[tl] || document.getElementById(tl); if (tl === "village") ts.disabled = true; else resetSelect(ts, "Options unavailable"); GeoSage.toast(e.message || "Could not load options.", "danger"); } }
   selects.state.addEventListener("change", () => { resetSelect(selects.district, "Select district..."); resetSelect(selects.taluk, "Select taluk..."); selects.village.disabled = true; selects.village.value = ""; resetSelect(selects.survey_number, "Select village first"); clearSurvey(); customFieldsContainer.hidden = true; preloadedBadge.hidden = false; if (selects.state.value) { loadOptions("district"); panToLocation(`${selects.state.value}, India`); } btnDraw.disabled = !selects.state.value; });
   selects.district.addEventListener("change", () => { resetSelect(selects.taluk, "Select taluk..."); selects.village.disabled = true; selects.village.value = ""; resetSelect(selects.survey_number, "Select village first"); clearSurvey(); customFieldsContainer.hidden = true; preloadedBadge.hidden = false; if (selects.district.value) { loadOptions("taluk"); panToLocation(`${selects.district.value}, ${selects.state.value}, India`); } btnDraw.disabled = !selects.district.value; });

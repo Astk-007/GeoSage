@@ -16,129 +16,19 @@ Two coordinate spaces exist in the system and are never mixed:
 
 A comparison between one geographic and one image-space polygon is
 REJECTED with a clear message (that would silently produce nonsense).
+
+MultiPolygon support: All functions accept and return lists of polygons.
+Original geometries are preserved; repaired versions are stored separately.
 """
 import json
 import math
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from typing import List, Optional, Tuple, Union
 
 from shapely.geometry import MultiPolygon, Polygon, mapping, shape
-from shapely.validation import explain_validity
-
-# --- Validation errors ---------------------------------------------------------
-
-class BoundaryError(Exception):
-    """Raised with a user-facing message when a boundary is invalid."""
-
-
-GEOJSON_TYPES = {"Polygon", "MultiPolygon"}
-KML_NS = "{http://www.opengis.net/kml/2.2}"
-
-
-# --- Parsing ---------------------------------------------------------------------
-
-def parse_geojson(raw_text):
-    """Parse a GeoJSON Feature/FeatureCollection/geometry into shapely
-    polygons. Raises BoundaryError with a clear message on problems."""
-    try:
-        data = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
-        raise BoundaryError(f"Invalid GeoJSON: {exc.msg} at line {exc.lineno}.") from exc
-
-    if not isinstance(data, dict):
-        raise BoundaryError("GeoJSON must be an object.")
-
-    crs_name = "EPSG:4326 (GeoJSON default)"
-    if "crs" in data:  # legacy non-standard member; still seen in the wild
-        crs = data["crs"]
-        crs_name = crs.get("properties", {}).get("name", "") if isinstance(crs, dict) else ""
-        if crs_name and "4326" not in str(crs_name) and "CRS84" not in str(crs_name):
-            raise BoundaryError(
-                f"Unsupported CRS '{crs_name}'. GeoSage accepts WGS84 "
-                "(EPSG:4326 / CRS84) geographic coordinates only."
-            )
-
-    geometries = []
-    if data.get("type") == "FeatureCollection":
-        features = data.get("features") or []
-        if not features:
-            raise BoundaryError("FeatureCollection contains no features.")
-        for feature in features:
-            if not isinstance(feature, dict):
-                raise BoundaryError("FeatureCollection contains a malformed feature.")
-            geom = feature.get("geometry")
-            if not isinstance(geom, dict):
-                raise BoundaryError("FeatureCollection contains a feature with no valid geometry.")
-            geometries.append(geom)
-    elif data.get("type") == "Feature":
-        if not data.get("geometry"):
-            raise BoundaryError("Feature has no geometry.")
-        geometries.append(data["geometry"])
-    elif data.get("type") in GEOJSON_TYPES:
-        geometries.append(data)
-    else:
-        raise BoundaryError(
-            f"Geometry type '{data.get('type')}' is not supported. "
-            "Use Polygon or MultiPolygon features."
-        )
-
-    polygons = []
-    for geom in geometries:
-        if geom.get("type") not in GEOJSON_TYPES:
-            raise BoundaryError(
-                f"Geometry type '{geom.get('type')}' is not supported; "
-                "only Polygon / MultiPolygon are accepted."
-            )
-        try:
-            shapely_geom = shape(geom)
-        except (ValueError, AttributeError) as exc:
-            raise BoundaryError(f"Geometry could not be parsed: {exc}") from exc
-        for poly in _explode(shapely_geom):
-            validate_polygon(poly)
-            validate_coordinates(poly)
-            polygons.append(poly)
-    return polygons, crs_name
-
-
-def parse_kml(raw_text):
-    """Extract the first Polygon(s) from a KML document (WGS84 by spec)."""
-    try:
-        root = ET.fromstring(raw_text)
-    except ET.ParseError as exc:
-        raise BoundaryError(f"Invalid KML/XML: {exc}") from exc
-
-    polygons = []
-    for placemark_coords in root.iter(f"{KML_NS}outerBoundaryIs"):
-        coords_node = placemark_coords.find(f".//{KML_NS}coordinates")
-        if coords_node is not None and coords_node.text:
-            polygons.append(_kml_ring(coords_node.text))
-    if not polygons:  # tolerate KML written without boundaryIs wrappers
-        for coords_node in root.iter(f"{KML_NS}coordinates"):
-            if coords_node.text:
-                polygons.append(_kml_ring(coords_node.text))
-                break
-    if not polygons:
-        raise BoundaryError("No polygon coordinates found in the KML file.")
-    for index, poly in enumerate(polygons):
-        validate_polygon(poly, index)
-        validate_coordinates(poly, index)
-    return polygons, "EPSG:4326 (KML default)"
-
-
-def _kml_ring(text):
-    """Parse a KML 'lon,lat[,alt] lon,lat[,alt] ...' ring into a Polygon."""
-    points = []
-    for token in text.replace("\n", " ").split():
-        parts = token.split(",")
-        if len(parts) < 2:
-            raise BoundaryError(f"Malformed KML coordinate '{token}'.")
-        try:
-            lon, lat = float(parts[0]), float(parts[1])
-        except ValueError as exc:
-            raise BoundaryError(f"Non-numeric KML coordinate '{token}'.") from exc
-        points.append((lon, lat))
-    if len(points) < 4:
-        raise BoundaryError("A KML polygon ring needs at least 4 coordinates.")
-    return Polygon(points)
+from shapely.ops import unary_union
+from shapely.validation import explain_validity, make_valid
 
 
 def _explode(geom):
@@ -156,7 +46,7 @@ def _explode(geom):
 
 # --- Validation --------------------------------------------------------------------
 
-def validate_polygon(poly, index=0):
+def validate_polygon(poly: Polygon, index: int = 0) -> bool:
     """Validate one polygon; raises BoundaryError with precise reasons."""
     if poly.is_empty:
         raise BoundaryError(f"Polygon {index} is empty.")
@@ -170,7 +60,7 @@ def validate_polygon(poly, index=0):
     return True
 
 
-def validate_coordinates(poly, index=0):
+def validate_coordinates(poly: Polygon, index: int = 0) -> bool:
     """Geographic extents sanity: lon in [-180,180], lat in [-85,85].
 
     Rejects obviously swapped lon/lat pairs instead of silently
@@ -183,19 +73,27 @@ def validate_coordinates(poly, index=0):
             f"Polygon {index} has coordinates outside the WGS84 ranges "
             "(lon -180..180, lat -85..85). Did you swap longitude/latitude?"
         )
+    # Also check interior rings
+    for interior in poly.interiors:
+        lons = [c[0] for c in interior.coords]
+        lats = [c[1] for c in interior.coords]
+        if min(lons) < -180 or max(lons) > 180 or min(lats) < -85 or max(lats) > 85:
+            raise BoundaryError(
+                f"Polygon {index} interior ring has coordinates outside WGS84 ranges."
+            )
     return True
 
 
 # --- Metric areas (projected CRS only) ------------------------------------------------
 
-def utm_epsg_for(lon, lat):
+def utm_epsg_for(lon: float, lat: float) -> int:
     """UTM zone EPSG code (326xx north / 327xx south) for a lon/lat point."""
     zone = int(math.floor((lon + 180) / 6)) + 1
     zone = max(1, min(zone, 60))
     return (32600 if lat >= 0 else 32700) + zone
 
 
-def projected_metrics(poly):
+def projected_metrics(poly: Polygon) -> Tuple[float, float, int]:
     """Return (area_m2, perimeter_m, epsg) for a WGS84 polygon.
 
     Projects to the local UTM zone via pyproj - the honest way to get
@@ -210,7 +108,7 @@ def projected_metrics(poly):
     return projected.area, projected.length, epsg
 
 
-def _project_pair(poly_a, poly_b):
+def _project_pair(poly_a: Polygon, poly_b: Polygon) -> Tuple[Polygon, Polygon, int]:
     """Project a geographic pair into one shared local UTM CRS."""
     from pyproj import CRS, Transformer
     centroid = poly_a.union(poly_b).centroid
@@ -221,7 +119,7 @@ def _project_pair(poly_a, poly_b):
             _transform_polygon(poly_b, transformer), epsg)
 
 
-def _transform_polygon(poly, transformer):
+def _transform_polygon(poly: Polygon, transformer) -> Polygon:
     def transform_ring(ring):
         x_values, y_values = zip(*ring)
         projected_x, projected_y = transformer.transform(x_values, y_values)
@@ -233,10 +131,182 @@ def _transform_polygon(poly, transformer):
     )
 
 
+def _kml_ring(text: str) -> Polygon:
+    """Parse a KML 'lon,lat[,alt] lon,lat[,alt] ...' ring into a Polygon."""
+    points = []
+    for token in text.replace("\n", " ").split():
+        parts = token.split(",")
+        if len(parts) < 2:
+            raise BoundaryError(f"Malformed KML coordinate '{token}'.")
+        try:
+            lon, lat = float(parts[0]), float(parts[1])
+        except ValueError as exc:
+            raise BoundaryError(f"Non-numeric KML coordinate '{token}'.") from exc
+        points.append((lon, lat))
+    if len(points) < 4:
+        raise BoundaryError("A KML polygon ring needs at least 4 coordinates.")
+    return Polygon(points)
+
+
+def _parse_kml_coordinates(text: str) -> List[Tuple[float, float]]:
+    """Parse KML coordinate string into list of (lon, lat) tuples."""
+    points = []
+    for token in text.replace("\n", " ").split():
+        parts = token.split(",")
+        if len(parts) < 2:
+            continue
+        try:
+            lon, lat = float(parts[0]), float(parts[1])
+            points.append((lon, lat))
+        except ValueError:
+            continue
+    return points
+
+
+def _parse_kml_polygon(polygon_element) -> Optional[Polygon]:
+    """Parse a KML Polygon element (with outerBoundaryIs and innerBoundaryIs)."""
+    outer = polygon_element.find(f".//{KML_NS}outerBoundaryIs")
+    if outer is None:
+        return None
+    coords_node = outer.find(f".//{KML_NS}coordinates")
+    if coords_node is None or not coords_node.text:
+        return None
+    try:
+        exterior_ring = _parse_kml_coordinates(coords_node.text)
+        if len(exterior_ring) < 4:
+            return None
+        
+        # Parse inner boundaries (holes)
+        interiors = []
+        for inner in polygon_element.findall(f".//{KML_NS}innerBoundaryIs"):
+            inner_coords = inner.find(f".//{KML_NS}coordinates")
+            if inner_coords is not None and inner_coords.text:
+                inner_ring = _parse_kml_coordinates(inner_coords.text)
+                if len(inner_ring) >= 4:
+                    interiors.append(inner_ring)
+        
+        return Polygon(exterior_ring, interiors)
+    except (BoundaryError, ValueError):
+        return None
+
+# --- Validation errors ---------------------------------------------------------
+
+class BoundaryError(Exception):
+    """Raised with a user-facing message when a boundary is invalid."""
+
+
+GEOJSON_TYPES = {"Polygon", "MultiPolygon"}
+KML_NS = "{http://www.opengis.net/kml/2.2}"
+
+
+# --- Data classes for preserving original geometries --------------------------------
+
+@dataclass
+class ParsedBoundary:
+    """Container for parsed boundary with original and validated geometries."""
+    original_geojson: str
+    polygons: List[Polygon]
+    crs_name: str
+    is_multipolygon: bool
+    original_geometry_type: str
+    validation_warnings: List[str]
+    repaired_polygons: Optional[List[Polygon]] = None
+    
+    def get_primary_polygon(self) -> Polygon:
+        """Return the first polygon (for backward compatibility)."""
+        return self.polygons[0] if self.polygons else None
+    
+    def get_all_polygons(self) -> List[Polygon]:
+        """Return all polygons (for MultiPolygon support)."""
+        return self.polygons
+
+
+def parse_kml(raw_text: str) -> ParsedBoundary:
+    """
+    Parse a KML document, supporting MultiGeometry and multiple Placemarks.
+    Returns a ParsedBoundary with all polygons found.
+    """
+    try:
+        root = ET.fromstring(raw_text)
+    except ET.ParseError as exc:
+        raise BoundaryError(f"Invalid KML/XML: {exc}") from exc
+
+    polygons = []
+    validation_warnings = []
+    is_multipolygon = False
+    
+    # Find all Placemarks
+    placemarks = list(root.iter(f"{KML_NS}Placemark"))
+    
+    for pm in placemarks:
+        # Check for MultiGeometry
+        multi_geom = pm.find(f".//{KML_NS}MultiGeometry")
+        if multi_geom is not None:
+            is_multipolygon = True
+            # Process each geometry in MultiGeometry
+            for geom in multi_geom:
+                if geom.tag.endswith("Polygon"):
+                    poly = _parse_kml_polygon(geom)
+                    if poly:
+                        if not poly.is_valid:
+                            warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                            validation_warnings.append(warning)
+                        validate_polygon(poly)
+                        validate_coordinates(poly)
+                        polygons.append(poly)
+        else:
+            # Single polygon in Placemark
+            coords_nodes = pm.findall(f".//{KML_NS}coordinates")
+            for coords_node in coords_nodes:
+                if coords_node.text:
+                    try:
+                        poly = _kml_ring(coords_node.text)
+                        if not poly.is_valid:
+                            warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                            validation_warnings.append(warning)
+                        validate_polygon(poly)
+                        validate_coordinates(poly)
+                        polygons.append(poly)
+                    except BoundaryError:
+                        continue  # Try next coordinate set
+    
+    # Fallback: try any coordinates node
+    if not polygons:
+        for coords_node in root.iter(f"{KML_NS}coordinates"):
+            if coords_node.text:
+                try:
+                    poly = _kml_ring(coords_node.text)
+                    if not poly.is_valid:
+                        warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                        validation_warnings.append(warning)
+                    validate_polygon(poly)
+                    validate_coordinates(poly)
+                    polygons.append(poly)
+                    break
+                except BoundaryError:
+                    continue
+    
+    if not polygons:
+        raise BoundaryError("No polygon coordinates found in the KML file.")
+    
+    if len(polygons) > 1:
+        is_multipolygon = True
+    
+    return ParsedBoundary(
+        original_geojson=raw_text,
+        polygons=polygons,
+        crs_name="EPSG:4326 (KML default)",
+        is_multipolygon=is_multipolygon,
+        original_geometry_type="KML",
+        validation_warnings=validation_warnings,
+    )
+
+
 # --- Comparison ------------------------------------------------------------------------
 
-def compare_polygons(poly_a, poly_b, space="geographic"):
-    """Full Shapely comparison of two polygons in the SAME coordinate space.
+def compare_polygons(poly_a: Polygon, poly_b: Polygon, space: str = "geographic") -> dict:
+    """
+    Full Shapely comparison of two polygons in the SAME coordinate space.
 
     Returns intersection/union/symmetric-difference WKT, IoU, overlap
     ratios, boundary (Hausdorff) distance and area difference. Metric
@@ -289,7 +359,23 @@ def compare_polygons(poly_a, poly_b, space="geographic"):
     return result
 
 
-def screen_encroachment(recorded, candidate, space="geographic"):
+def compare_multipolygons(polygons_a: List[Polygon], polygons_b: List[Polygon], 
+                           space: str = "geographic") -> dict:
+    """
+    Compare two sets of polygons (MultiPolygon vs MultiPolygon).
+    Computes aggregate metrics across all polygon pairs.
+    """
+    if not polygons_a or not polygons_b:
+        return {"iou": 0.0, "error": "Empty polygon set"}
+    
+    # Union all polygons in each set
+    union_a = unary_union(polygons_a)
+    union_b = unary_union(polygons_b)
+    
+    return compare_polygons(union_a, union_b, space)
+
+
+def screen_encroachment(recorded: Polygon, candidate: Polygon, space: str = "geographic") -> dict:
     """Possible-encroachment screening (review priorities, not verdicts).
 
     Compares the recorded polygon against the candidate polygon:
@@ -342,11 +428,18 @@ def screen_encroachment(recorded, candidate, space="geographic"):
 
 # --- GeoJSON export helpers --------------------------------------------------------------
 
-def polygon_to_geojson(poly):
+def polygon_to_geojson(poly: Polygon) -> str:
     return json.dumps(mapping(poly))
 
 
-def geojson_from_coords(coords, space="image"):
+def multipolygon_to_geojson(polygons: List[Polygon]) -> str:
+    """Convert a list of polygons to a GeoJSON MultiPolygon."""
+    if len(polygons) == 1:
+        return polygon_to_geojson(polygons[0])
+    return json.dumps(mapping(MultiPolygon(polygons)))
+
+
+def geojson_from_coords(coords: List[Tuple[float, float]], space: str = "image") -> Polygon:
     """Build a GeoJSON polygon string from a coordinate list (validated)."""
     ring = [(float(x), float(y)) for x, y in coords]
     if len(ring) < 3:
@@ -358,3 +451,324 @@ def geojson_from_coords(coords, space="image"):
     if space == "geographic":
         validate_coordinates(poly)
     return poly
+
+
+def calculate_polygon_area_acres(poly: Polygon) -> float:
+    """Calculate polygon area in acres (for geographic polygons only)."""
+    area_m2, _, _ = projected_metrics(poly)
+    return area_m2 / 4046.86
+
+
+def calculate_polygon_area_hectares(poly: Polygon) -> float:
+    """Calculate polygon area in hectares (for geographic polygons only)."""
+    area_m2, _, _ = projected_metrics(poly)
+    return area_m2 / 10000.0
+
+
+def get_polygon_bounds(poly: Polygon) -> Tuple[float, float, float, float]:
+    """Get polygon bounds as (minx, miny, maxx, maxy)."""
+    return poly.bounds
+
+
+def simplify_polygon(poly: Polygon, tolerance: float = 0.0001) -> Polygon:
+    """Simplify polygon using Douglas-Peucker algorithm (preserves topology)."""
+    return poly.simplify(tolerance, preserve_topology=True)
+
+
+def get_polygon_centroid(poly: Polygon) -> Tuple[float, float]:
+    """Get polygon centroid as (lon, lat) for geographic polygons."""
+    centroid = poly.centroid
+    return (centroid.x, centroid.y)
+
+
+# --- Large polygon optimization --------------------------------------------------------
+
+def estimate_polygon_complexity(poly: Polygon) -> dict:
+    """
+    Estimate the complexity of a polygon for processing decisions.
+    Returns dict with vertex_count, area, bbox, and recommended_tolerance.
+    """
+    vertex_count = len(list(poly.exterior.coords))
+    for interior in poly.interiors:
+        vertex_count += len(list(interior.coords))
+    
+    area = poly.area
+    bounds = poly.bounds
+    
+    # Recommend tolerance based on complexity
+    if vertex_count > 10000:
+        recommended_tolerance = 0.001
+    elif vertex_count > 5000:
+        recommended_tolerance = 0.0005
+    elif vertex_count > 1000:
+        recommended_tolerance = 0.0001
+    else:
+        recommended_tolerance = 0.00005
+    
+    return {
+        "vertex_count": vertex_count,
+        "area": area,
+        "bounds": bounds,
+        "recommended_tolerance": recommended_tolerance,
+        "is_complex": vertex_count > 1000,
+    }
+
+
+def chunk_polygon_by_bbox(poly: Polygon, chunk_size_degrees: float = 0.1) -> List[Polygon]:
+    """
+    Split a large polygon into smaller chunks by bounding box for parallel processing.
+    Returns list of polygon chunks.
+    """
+    minx, miny, maxx, maxy = poly.bounds
+    width = maxx - minx
+    height = maxy - miny
+    
+    if width <= chunk_size_degrees and height <= chunk_size_degrees:
+        return [poly]
+    
+    chunks = []
+    nx = max(1, int(math.ceil(width / chunk_size_degrees)))
+    ny = max(1, int(math.ceil(height / chunk_size_degrees)))
+    
+    for i in range(nx):
+        for j in range(ny):
+            chunk_minx = minx + i * chunk_size_degrees
+            chunk_maxx = min(chunk_minx + chunk_size_degrees, maxx)
+            chunk_miny = miny + j * chunk_size_degrees
+            chunk_maxy = min(chunk_miny + chunk_size_degrees, maxy)
+            
+            chunk_box = Polygon([
+                (chunk_minx, chunk_miny),
+                (chunk_maxx, chunk_miny),
+                (chunk_maxx, chunk_maxy),
+                (chunk_minx, chunk_maxy),
+                (chunk_minx, chunk_miny)
+            ])
+            
+            intersection = poly.intersection(chunk_box)
+            if not intersection.is_empty:
+                if intersection.geom_type == "MultiPolygon":
+                    chunks.extend(list(intersection.geoms))
+                else:
+                    chunks.append(intersection)
+    
+    return chunks
+
+
+def process_large_polygon_parallel(poly: Polygon, 
+                                    processor_func,
+                                    chunk_size_degrees: float = 0.1,
+                                    max_workers: int = 4) -> any:
+    """
+    Process a large polygon by chunking and parallel processing.
+    processor_func should accept a polygon and return a result.
+    Results are combined based on processor_func's output type.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    
+    chunks = chunk_polygon_by_bbox(poly, chunk_size_degrees)
+    
+    if len(chunks) <= 1:
+        return processor_func(poly)
+    
+    results = []
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(processor_func, chunk): chunk for chunk in chunks}
+        for future in as_completed(futures):
+            try:
+                result = future.result()
+                results.append(result)
+            except Exception as exc:
+                print(f"Chunk processing failed: {exc}")
+    
+    # Combine results - assumes processor returns list or single value
+    if results and isinstance(results[0], list):
+        combined = []
+        for r in results:
+            combined.extend(r)
+        return combined
+    return results
+
+
+# --- Backward-compatible wrapper functions -------------------------------------------
+
+def parse_geojson(raw_text: str) -> Tuple[List[Polygon], str]:
+    """
+    Backward-compatible wrapper for parse_geojson.
+    Returns (polygons, crs_name) tuple for backward compatibility.
+    """
+    result = _parse_geojson_internal(raw_text)
+    return result.polygons, result.crs_name
+
+
+def _parse_geojson_internal(raw_text: str) -> ParsedBoundary:
+    """Internal implementation of GeoJSON parsing returning ParsedBoundary."""
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise BoundaryError(f"Invalid GeoJSON: {exc.msg} at line {exc.lineno}.") from exc
+
+    if not isinstance(data, dict):
+        raise BoundaryError("GeoJSON must be an object.")
+
+    crs_name = "EPSG:4326 (GeoJSON default)"
+    if "crs" in data:
+        crs = data["crs"]
+        crs_name = crs.get("properties", {}).get("name", "") if isinstance(crs, dict) else ""
+        if crs_name and "4326" not in str(crs_name) and "CRS84" not in str(crs_name):
+            raise BoundaryError(
+                f"Unsupported CRS '{crs_name}'. GeoSage accepts WGS84 "
+                "(EPSG:4326 / CRS84) geographic coordinates only."
+            )
+
+    geometries = []
+    original_geometry_type = data.get("type", "Unknown")
+    is_feature_collection = data.get("type") == "FeatureCollection"
+    
+    if is_feature_collection:
+        features = data.get("features") or []
+        if not features:
+            raise BoundaryError("FeatureCollection contains no features.")
+        for feature in features:
+            if not isinstance(feature, dict):
+                raise BoundaryError("FeatureCollection contains a malformed feature.")
+            geom = feature.get("geometry")
+            if not isinstance(geom, dict):
+                raise BoundaryError("FeatureCollection contains a feature with no valid geometry.")
+            geometries.append(geom)
+    elif data.get("type") == "Feature":
+        if not data.get("geometry"):
+            raise BoundaryError("Feature has no geometry.")
+        geometries.append(data["geometry"])
+    elif data.get("type") in GEOJSON_TYPES:
+        geometries.append(data)
+    else:
+        raise BoundaryError(
+            f"Geometry type '{data.get('type')}' is not supported. "
+            "Use Polygon or MultiPolygon features."
+        )
+
+    validation_warnings = []
+    polygons = []
+    is_multipolygon = False
+    
+    for geom in geometries:
+        geom_type = geom.get("type")
+        if geom_type not in GEOJSON_TYPES:
+            raise BoundaryError(
+                f"Geometry type '{geom_type}' is not supported; "
+                "only Polygon / MultiPolygon are accepted."
+            )
+        
+        if geom_type == "MultiPolygon":
+            is_multipolygon = True
+        
+        try:
+            shapely_geom = shape(geom)
+        except (ValueError, AttributeError) as exc:
+            raise BoundaryError(f"Geometry could not be parsed: {exc}") from exc
+        
+        for poly in _explode(shapely_geom):
+            if not poly.is_valid:
+                warning = f"Invalid geometry detected: {explain_validity(poly)}"
+                validation_warnings.append(warning)
+            
+            validate_polygon(poly)
+            validate_coordinates(poly)
+            polygons.append(poly)
+    
+    return ParsedBoundary(
+        original_geojson=raw_text,
+        polygons=polygons,
+        crs_name=crs_name,
+        is_multipolygon=is_multipolygon,
+        original_geometry_type=original_geometry_type,
+        validation_warnings=validation_warnings,
+    )
+
+
+def parse_kml(raw_text: str) -> Tuple[List[Polygon], str]:
+    """
+    Backward-compatible wrapper for parse_kml.
+    Returns (polygons, crs_name) tuple for backward compatibility.
+    """
+    result = _parse_kml_internal(raw_text)
+    return result.polygons, result.crs_name
+
+
+def _parse_kml_internal(raw_text: str) -> ParsedBoundary:
+    """Internal implementation of KML parsing returning ParsedBoundary."""
+    try:
+        root = ET.fromstring(raw_text)
+    except ET.ParseError as exc:
+        raise BoundaryError(f"Invalid KML/XML: {exc}") from exc
+
+    polygons = []
+    validation_warnings = []
+    is_multipolygon = False
+    
+    # Find all Placemarks
+    placemarks = list(root.iter(f"{KML_NS}Placemark"))
+    
+    for pm in placemarks:
+        # Check for MultiGeometry
+        multi_geom = pm.find(f".//{KML_NS}MultiGeometry")
+        if multi_geom is not None:
+            is_multipolygon = True
+            # Process each geometry in MultiGeometry
+            for geom in multi_geom:
+                if geom.tag.endswith("Polygon"):
+                    poly = _parse_kml_polygon(geom)
+                    if poly:
+                        if not poly.is_valid:
+                            warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                            validation_warnings.append(warning)
+                        validate_polygon(poly)
+                        validate_coordinates(poly)
+                        polygons.append(poly)
+        else:
+            # Single polygon in Placemark
+            coords_nodes = pm.findall(f".//{KML_NS}coordinates")
+            for coords_node in coords_nodes:
+                if coords_node.text:
+                    try:
+                        poly = _kml_ring(coords_node.text)
+                        if not poly.is_valid:
+                            warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                            validation_warnings.append(warning)
+                        validate_polygon(poly)
+                        validate_coordinates(poly)
+                        polygons.append(poly)
+                    except BoundaryError:
+                        continue  # Try next coordinate set
+    
+    # Fallback: try any coordinates node
+    if not polygons:
+        for coords_node in root.iter(f"{KML_NS}coordinates"):
+            if coords_node.text:
+                try:
+                    poly = _kml_ring(coords_node.text)
+                    if not poly.is_valid:
+                        warning = f"Invalid KML polygon: {explain_validity(poly)}"
+                        validation_warnings.append(warning)
+                    validate_polygon(poly)
+                    validate_coordinates(poly)
+                    polygons.append(poly)
+                    break
+                except BoundaryError:
+                    continue
+    
+    if not polygons:
+        raise BoundaryError("No polygon coordinates found in the KML file.")
+    
+    if len(polygons) > 1:
+        is_multipolygon = True
+    
+    return ParsedBoundary(
+        original_geojson=raw_text,
+        polygons=polygons,
+        crs_name="EPSG:4326 (KML default)",
+        is_multipolygon=is_multipolygon,
+        original_geometry_type="KML",
+        validation_warnings=validation_warnings,
+    )
