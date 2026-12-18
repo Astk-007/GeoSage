@@ -128,7 +128,10 @@ def create_app(config_name=None):
     # --- Template globals --------------------------------------------------------
     @app.context_processor
     def inject_globals():
-        return {"current_year": datetime.now().year}
+        return {
+            "current_year": datetime.now().year,
+            "demo_mode": app.config.get("SEED_DEMO_USERS", False),
+        }
 
     # --- Database ------------------------------------------------------------
     with app.app_context():

@@ -267,8 +267,8 @@ def parse_kml(raw_text: str) -> ParsedBoundary:
                         validate_polygon(poly)
                         validate_coordinates(poly)
                         polygons.append(poly)
-                    except BoundaryError:
-                        continue  # Try next coordinate set
+                    except BoundaryError as exc:
+                        validation_warnings.append(str(exc))
     
     # Fallback: try any coordinates node
     if not polygons:
@@ -283,8 +283,8 @@ def parse_kml(raw_text: str) -> ParsedBoundary:
                     validate_coordinates(poly)
                     polygons.append(poly)
                     break
-                except BoundaryError:
-                    continue
+                except BoundaryError as exc:
+                    validation_warnings.append(str(exc))
     
     if not polygons:
         raise BoundaryError("No polygon coordinates found in the KML file.")
@@ -739,8 +739,8 @@ def _parse_kml_internal(raw_text: str) -> ParsedBoundary:
                         validate_polygon(poly)
                         validate_coordinates(poly)
                         polygons.append(poly)
-                    except BoundaryError:
-                        continue  # Try next coordinate set
+                    except BoundaryError as exc:
+                        validation_warnings.append(str(exc))
     
     # Fallback: try any coordinates node
     if not polygons:
@@ -755,10 +755,14 @@ def _parse_kml_internal(raw_text: str) -> ParsedBoundary:
                     validate_coordinates(poly)
                     polygons.append(poly)
                     break
-                except BoundaryError:
-                    continue
+                except BoundaryError as exc:
+                    validation_warnings.append(str(exc))
     
     if not polygons:
+        detail = "; ".join(validation_warnings)
+        if detail:
+            raise BoundaryError(
+                f"No valid polygon coordinates found in the KML file. {detail}")
         raise BoundaryError("No polygon coordinates found in the KML file.")
     
     if len(polygons) > 1:

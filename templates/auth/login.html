@@ -22,8 +22,10 @@
 <p class="text-center mt-3 mb-0 small text-muted">
   No account yet? <a href="{{ url_for('auth.register') }}">Register</a>
 </p>
+{% if demo_mode %}
 <div class="disclaimer-strip p-2 mt-4 small">
   <strong>Demo accounts</strong> — admin@geosage.test / Admin@1234 ·
   analyst@geosage.test / Analyst@1234
 </div>
+{% endif %}
 {% endblock %}

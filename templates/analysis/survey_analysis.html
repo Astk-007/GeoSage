@@ -3,8 +3,8 @@
 {% block page_title %}Survey Lookup & Change Detection{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-<!-- Leaflet.draw CSS -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+<!-- Leaflet.draw CSS (locally vendored) -->
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet-draw/leaflet.draw.css') }}">
 <style>
   #survey-map { min-height: 420px; border-radius: 12px; }
   .survey-map-shell { background: #111827; border: 1px solid rgba(148,163,184,.18); border-radius: 14px; overflow: hidden; }
@@ -102,8 +102,8 @@
             <div class="position-absolute top-0 end-0 m-2" style="z-index: 1000;">
               <div class="btn-group" role="group">
                 <button type="button" class="btn btn-sm btn-outline-light" id="btn-draw-polygon" title="Draw polygon" disabled><i class="bi bi-vector-pen"></i> Draw</button>
-                <button type="button" class="btn btn-sm btn-outline-light" id="btn-edit-polygon" title="Edit polygon" disabled hidden><i class="bi bi-pencil"></i> Edit</button>
-                <button type="button" class="btn btn-sm btn-outline-light" id="btn-delete-polygon" title="Delete polygon" disabled hidden><i class="bi bi-trash"></i> Delete</button>
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-edit-polygon" title="Edit polygon" disabled><i class="bi bi-pencil"></i> Edit</button>
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-delete-polygon" title="Delete polygon" disabled><i class="bi bi-trash"></i> Delete</button>
               </div>
             </div>
             <div class="position-absolute bottom-0 start-0 m-2" style="z-index: 1000;">
@@ -171,12 +171,16 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
-<!-- Leaflet.draw JS -->
-<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<!-- Leaflet.draw JS (locally vendored) -->
+<script src="{{ url_for('static', filename='vendor/leaflet-draw/leaflet.draw.js') }}"></script>
 <script>
 (() => {
   const optionsUrl = "{{ url_for('surveys.survey_options') }}";
   const lookupUrl = "{{ url_for('surveys.survey_lookup') }}";
+  const parseBoundaryUrl = "/api/surveys/parse-boundary";
+  const areaUrl = "/api/surveys/area";
+
+  // Form elements
   const selects = {
     state: document.getElementById("state"),
     district: document.getElementById("district"),
@@ -196,54 +200,244 @@
   const boundaryGeojsonInput = document.getElementById("boundary_geojson");
   const areaDisplay = document.getElementById("area-display");
   const areaAcresEl = document.getElementById("area-acres");
+
+  // Drawing state management
+  let isDrawing = false;
+  let isEditing = false;
+  let isDeleting = false;
+
+  // Map setup
   const map = L.map("survey-map").setView([20.5937, 78.9629], 5);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
   let surveyLayer = null;
   let drawnItems = new L.FeatureGroup();
   map.addLayer(drawnItems);
+
   const drawControl = new L.Control.Draw({
     position: 'topleft',
-    draw: { polygon: { allowIntersection: false, showArea: true, metric: true, shapeOptions: { color: '#22c55e', weight: 3, fillColor: '#22c55e', fillOpacity: 0.22 } }, polyline: false, rectangle: false, circle: false, marker: false, circlemarker: false },
-    edit: { featureGroup: drawnItems, remove: true },
+    draw: {
+      polygon: {
+        allowIntersection: false,
+        showArea: true,
+        metric: true,
+        shapeOptions: { color: '#22c55e', weight: 3, fillColor: '#22c55e', fillOpacity: 0.22 },
+        toolbar: false
+      },
+      polyline: false,
+      rectangle: false,
+      circle: false,
+      marker: false,
+      circlemarker: false
+    },
+    edit: {
+      featureGroup: drawnItems,
+      remove: true,
+      toolbar: false
+    },
   });
   map.addControl(drawControl);
+
   const btnDraw = document.getElementById("btn-draw-polygon");
   const btnEdit = document.getElementById("btn-edit-polygon");
   const btnDelete = document.getElementById("btn-delete-polygon");
+  updateDrawingButtons();
+
   function resetSelect(select, placeholder) { select.replaceChildren(new Option(placeholder, "")); select.value = ""; select.disabled = true; }
   function populateSelect(select, values, placeholder) { select.replaceChildren(new Option(placeholder, "")); values.forEach((v) => select.add(new Option(v, v))); select.disabled = values.length === 0; }
   async function fetchJson(url) { const r = await fetch(url, { headers: { "Accept": "application/json" } }); const d = r.headers.get("content-type")?.includes("application/json") ? await r.json() : {}; if (!r.ok) throw new Error(d.error || `Request failed (${r.status}).`); return d; }
-  function clearSurvey() { if (surveyLayer) { map.removeLayer(surveyLayer); surveyLayer = null; } drawnItems.clearLayers(); document.getElementById("survey-metadata").hidden = true; areaDisplay.hidden = true; boundaryGeojsonInput.value = ""; }
-  function updateSubmitButton() { const hb = boundaryGeojsonInput.value !== ""; const hi = document.getElementById("old_image").files.length > 0 && document.getElementById("new_image").files.length > 0; submitBtn.disabled = !(hb && hi); }
+
+  function clearSurvey() {
+    if (surveyLayer) { map.removeLayer(surveyLayer); surveyLayer = null; }
+    drawnItems.clearLayers();
+    document.getElementById("survey-metadata").hidden = true;
+    areaDisplay.hidden = true;
+    boundaryGeojsonInput.value = "";
+    // Reset drawing state
+    isDrawing = isEditing = isDeleting = false;
+    updateDrawingButtons();
+  }
+
+  function updateDrawingButtons() {
+    btnDraw.disabled = false;
+    btnEdit.disabled = !isEditing && drawnItems.getLayers().length === 0;
+    btnDelete.disabled = !isDeleting && drawnItems.getLayers().length === 0;
+    btnDraw.classList.toggle('active', isDrawing);
+    btnEdit.classList.toggle('active', isEditing);
+    btnDelete.classList.toggle('active', isDeleting);
+  }
+
+  function updateSubmitButton() {
+    let hb = false;
+    if (boundaryGeojsonInput.value) {
+      try {
+        const geometry = JSON.parse(boundaryGeojsonInput.value);
+        hb = geometry && (geometry.type === "Polygon" || geometry.type === "MultiPolygon");
+      } catch (_) {
+        hb = false;
+      }
+    }
+    const hi = document.getElementById("old_image").files.length > 0 && document.getElementById("new_image").files.length > 0;
+    submitBtn.disabled = !(hb && hi);
+  }
+
+  function normalizeLeafletGeometry(layer) {
+    if (!layer || !layer.toGeoJSON) return null;
+    const geojson = layer.toGeoJSON();
+    if (geojson.type === "Feature") {
+      return geojson.geometry;
+    }
+    if (geojson.type === "FeatureCollection") {
+      const geometries = (geojson.features || [])
+        .map(feature => feature && feature.geometry)
+        .filter(geometry => geometry &&
+          (geometry.type === "Polygon" || geometry.type === "MultiPolygon"));
+      if (geometries.length === 1) return geometries[0];
+      if (geometries.length > 1) {
+        const coordinates = [];
+        geometries.forEach(geometry => {
+          if (geometry.type === "Polygon") coordinates.push(geometry.coordinates);
+          if (geometry.type === "MultiPolygon") coordinates.push(...geometry.coordinates);
+        });
+        if (coordinates.length) return { type: "MultiPolygon", coordinates };
+      }
+    }
+    if (geojson.type === "Polygon" || geojson.type === "MultiPolygon") return geojson;
+    return null;
+  }
+
+  async function updateAreaDisplay(layer) {
+    const geometry = normalizeLeafletGeometry(layer);
+    if (!geometry) {
+      boundaryGeojsonInput.value = "";
+      areaDisplay.hidden = true;
+      updateSubmitButton();
+      return;
+    }
+    boundaryGeojsonInput.value = JSON.stringify(geometry);
+    updateSubmitButton();
+
+    try {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+      const response = await fetch(areaUrl, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken || ""
+        },
+        body: JSON.stringify({ geometry })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Area calculation failed.");
+      areaAcresEl.textContent = Number(data.acres).toFixed(2);
+      areaDisplay.hidden = !(Number(data.acres) > 0);
+      areaDisplay.title =
+        `${Number(data.area_m2).toFixed(3)} m2 | ` +
+        `${Number(data.hectares).toFixed(6)} ha | projected ${data.projected_epsg}`;
+    } catch (error) {
+      areaDisplay.hidden = true;
+      GeoSage.toast(error.message || "Could not calculate boundary area.", "danger");
+    }
+  }
+
+  // Drawing event handlers
+  map.on(L.Draw.Event.CREATED, (e) => {
+    drawnItems.clearLayers();
+    drawnItems.addLayer(e.layer);
+    updateAreaDisplay(e.layer);
+    isDrawing = false;
+    isEditing = true;
+    isDeleting = false;
+    updateDrawingButtons();
+    customFieldsContainer.hidden = false;
+    preloadedBadge.hidden = true;
+    selects.survey_number.disabled = true;
+    selects.survey_number.value = "";
+    surveyHint.textContent = "Custom mode: Draw a polygon or upload a boundary file. Enter survey details below.";
+  });
+
+  map.on(L.Draw.Event.EDITED, (e) => {
+    e.layers.eachLayer(updateAreaDisplay);
+    isEditing = true;
+    isDrawing = false;
+    isDeleting = false;
+    updateDrawingButtons();
+  });
+
+  map.on(L.Draw.Event.DELETED, () => {
+    clearSurvey();
+    isDrawing = false;
+    isEditing = false;
+    isDeleting = false;
+    updateDrawingButtons();
+  });
+
+  // Custom drawing button handlers with state management
+  btnDraw.addEventListener("click", () => {
+    if (isDrawing) {
+      // Cancel drawing
+      drawControl._toolbars.draw._modes.polygon.handler.disable();
+      isDrawing = false;
+    } else {
+      // Start drawing
+      clearSurvey();
+      isDrawing = true;
+      isEditing = false;
+      isDeleting = false;
+      updateDrawingButtons();
+      drawControl._toolbars.draw._modes.polygon.handler.enable();
+    }
+    updateDrawingButtons();
+  });
+
+  btnEdit.addEventListener("click", () => {
+    if (isEditing) {
+      // Cancel editing
+      drawControl._toolbars.edit._modes.edit.handler.disable();
+      isEditing = false;
+    } else if (drawnItems.getLayers().length > 0) {
+      isDrawing = false;
+      isEditing = true;
+      isDeleting = false;
+      drawControl._toolbars.edit._modes.edit.handler.enable();
+    }
+    updateDrawingButtons();
+  });
+
+  btnDelete.addEventListener("click", () => {
+    if (isDeleting) {
+      // Cancel deletion
+      drawControl._toolbars.edit._modes.remove.handler.disable();
+      isDeleting = false;
+    } else if (drawnItems.getLayers().length > 0) {
+      isDrawing = false;
+      isEditing = false;
+      isDeleting = true;
+      drawControl._toolbars.edit._modes.remove.handler.enable();
+    }
+    updateDrawingButtons();
+  });
+
+  // Update drawing buttons when drawing mode changes
+  map.on(L.Draw.Event.DRAWSTART, () => { isDrawing = true; updateDrawingButtons(); });
+  map.on(L.Draw.Event.DRAWSTOP, () => { isDrawing = false; updateDrawingButtons(); });
+  map.on(L.Draw.Event.EDITSTART, () => { isEditing = true; updateDrawingButtons(); });
+  map.on(L.Draw.Event.EDITSTOP, () => { isEditing = false; updateDrawingButtons(); });
+  map.on(L.Draw.Event.DELETED, () => { isDeleting = false; updateDrawingButtons(); });
+
+  // Hide the default Leaflet.draw toolbar
+  const drawToolbar = document.querySelector('.leaflet-draw-toolbar');
+  if (drawToolbar) drawToolbar.style.display = 'none';
+
   // Nominatim geocoding cache to avoid rate limiting
   const nominatimCache = new Map();
   const NOMINATIM_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
-  // Improved area calculation using spherical geometry with better precision
-  function calculateAreaAcres(layer) { 
-    if (!layer) return 0; 
-    const ll = layer.getLatLngs ? layer.getLatLngs()[0] : layer.getLatLngs(); 
-    if (!ll || ll.length < 3) return 0; 
-    let a = 0; 
-    const R = 6378137; // Earth radius in meters
-    for (let i = 0, j = ll.length - 1; i < ll.length; j = i++) { 
-      const p1 = ll[i], p2 = ll[j]; 
-      const lat1 = p1.lat * Math.PI / 180;
-      const lat2 = p2.lat * Math.PI / 180;
-      const dLng = (p2.lng - p1.lng) * Math.PI / 180;
-      a += dLng * (2 + Math.sin(lat1) + Math.sin(lat2)); 
-    } 
-    a = Math.abs(a * R * R / 2); 
-    return a / 4046.86; // Convert m² to acres
-  }
-  function updateAreaDisplay(layer) { const ac = calculateAreaAcres(layer); if (ac > 0) { areaAcresEl.textContent = ac.toFixed(2); areaDisplay.hidden = false; } else { areaDisplay.hidden = true; } if (layer && layer.toGeoJSON) boundaryGeojsonInput.value = JSON.stringify(layer.toGeoJSON().geometry); updateSubmitButton(); }
-  map.on(L.Draw.Event.CREATED, (e) => { drawnItems.clearLayers(); drawnItems.addLayer(e.layer); updateAreaDisplay(e.layer); btnDraw.hidden = true; btnEdit.hidden = false; btnDelete.hidden = false; customFieldsContainer.hidden = false; preloadedBadge.hidden = true; selects.survey_number.disabled = true; selects.survey_number.value = ""; surveyHint.textContent = "Custom mode: Draw a polygon or upload a boundary file. Enter survey details below."; });
-  map.on(L.Draw.Event.EDITED, (e) => { e.layers.eachLayer(updateAreaDisplay); });
-  map.on(L.Draw.Event.DELETED, () => { clearSurvey(); btnDraw.hidden = false; btnEdit.hidden = true; btnDelete.hidden = true; customFieldsContainer.hidden = true; preloadedBadge.hidden = false; selects.survey_number.disabled = false; surveyHint.textContent = "Select a preloaded survey number, or switch to custom mode to enter any survey number."; });
-  btnDraw.addEventListener("click", () => { drawControl._toolbars.draw._modes.polygon.handler.enable(); btnDraw.hidden = true; btnEdit.hidden = false; btnDelete.hidden = false; });
-  btnEdit.addEventListener("click", () => { drawControl._toolbars.edit._modes.edit.handler.enable(); });
-  btnDelete.addEventListener("click", () => { drawControl._toolbars.edit._modes.remove.handler.enable(); });
-  async function panToLocation(q) { 
+  async function panToLocation(q) {
     // Check cache first
     const cacheKey = q.toLowerCase();
     const cached = nominatimCache.get(cacheKey);
@@ -255,40 +449,259 @@
       window._nominatimMarker.bindPopup(display_name).openPopup();
       return;
     }
-    
-    try { 
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&countrycodes=in`); 
-      const d = await r.json(); 
-      if (d.length) { 
-        const lat = parseFloat(d[0].lat), lon = parseFloat(d[0].lon); 
+
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&countrycodes=in`);
+      const d = await r.json();
+      if (d.length) {
+        const lat = parseFloat(d[0].lat), lon = parseFloat(d[0].lon);
         // Cache the result
         nominatimCache.set(cacheKey, { data: { lat, lon, display_name: d[0].display_name }, timestamp: Date.now() });
-        map.setView([lat, lon], 12); 
-        if (window._nominatimMarker) map.removeLayer(window._nominatimMarker); 
-        window._nominatimMarker = L.marker([lat, lon], { icon: L.divIcon({ className: 'nominatim-marker', html: '<i class="bi bi-geo-alt-fill" style="font-size: 24px; color: #ef4444;"></i>', iconSize: [24, 24] }) }).addTo(map); 
-        window._nominatimMarker.bindPopup(d[0].display_name).openPopup(); 
-      } 
-    } catch (e) { 
-      console.warn("Nominatim failed:", e); 
-    } 
+        map.setView([lat, lon], 12);
+        if (window._nominatimMarker) map.removeLayer(window._nominatimMarker);
+        window._nominatimMarker = L.marker([lat, lon], { icon: L.divIcon({ className: 'nominatim-marker', html: '<i class="bi bi-geo-alt-fill" style="font-size: 24px; color: #ef4444;"></i>', iconSize: [24, 24] }) }).addTo(map);
+        window._nominatimMarker.bindPopup(d[0].display_name).openPopup();
+      }
+    } catch (e) {
+      console.warn("Nominatim failed:", e);
+    }
   }
-  async function loadOptions(tl) { const p = new URLSearchParams(); ["state","district","taluk","village"].forEach(k => { const el = selects[k] || document.getElementById(k); if (el && el.value) p.set(k, el.value); }); try { const d = await fetchJson(`${optionsUrl}?${p}`); const km = { district: "districts", taluk: "taluks", village: "villages", survey_number: "survey_numbers" }; const ph = { district: "Select district...", taluk: "Select taluk...", village: "Enter village name", survey_number: "Select survey number..." }; const ts = selects[tl] || document.getElementById(tl); if (tl === "village") { ts.disabled = false; ts.placeholder = "Enter village name"; } else { populateSelect(ts, d[km[tl]] || [], ph[tl] || "Select..."); } } catch (e) { const ts = selects[tl] || document.getElementById(tl); if (tl === "village") ts.disabled = true; else resetSelect(ts, "Options unavailable"); GeoSage.toast(e.message || "Could not load options.", "danger"); } }
-  selects.state.addEventListener("change", () => { resetSelect(selects.district, "Select district..."); resetSelect(selects.taluk, "Select taluk..."); selects.village.disabled = true; selects.village.value = ""; resetSelect(selects.survey_number, "Select village first"); clearSurvey(); customFieldsContainer.hidden = true; preloadedBadge.hidden = false; if (selects.state.value) { loadOptions("district"); panToLocation(`${selects.state.value}, India`); } btnDraw.disabled = !selects.state.value; });
-  selects.district.addEventListener("change", () => { resetSelect(selects.taluk, "Select taluk..."); selects.village.disabled = true; selects.village.value = ""; resetSelect(selects.survey_number, "Select village first"); clearSurvey(); customFieldsContainer.hidden = true; preloadedBadge.hidden = false; if (selects.district.value) { loadOptions("taluk"); panToLocation(`${selects.district.value}, ${selects.state.value}, India`); } btnDraw.disabled = !selects.district.value; });
-  selects.taluk.addEventListener("change", () => { selects.village.disabled = false; selects.village.value = ""; selects.village.placeholder = "Enter village name"; resetSelect(selects.survey_number, "Enter village first"); clearSurvey(); customFieldsContainer.hidden = true; preloadedBadge.hidden = false; if (selects.taluk.value) { panToLocation(`${selects.taluk.value}, ${selects.district.value}, ${selects.state.value}, India`); } btnDraw.disabled = !selects.taluk.value; });
-  selects.village.addEventListener("input", () => { clearTimeout(window._villageDebounce); window._villageDebounce = setTimeout(() => { if (selects.village.value.trim().length >= 2) { loadOptions("survey_number"); panToLocation(`${selects.village.value}, ${selects.taluk.value}, ${selects.district.value}, ${selects.state.value}, India`); } }, 300); });
-  selects.survey_number.addEventListener("change", async () => { clearSurvey(); if (selects.survey_number.value) { preloadedBadge.hidden = false; customFieldsContainer.hidden = true; const p = new URLSearchParams(); ["state","district","taluk","village","survey_number"].forEach(k => { const el = selects[k] || document.getElementById(k); if (el && el.value) p.set(k, el.value); }); try { const d = await fetchJson(`${lookupUrl}?${p}`); const f = d.feature; const pr = f.properties || {}; surveyLayer = L.geoJSON(f, { style: { color: "#22c55e", weight: 3, fillColor: "#22c55e", fillOpacity: .22 } }).addTo(map); surveyLayer.bindPopup(`<strong>Survey ${pr.survey_number || ""}</strong><br>${pr.village || ""}`); map.fitBounds(surveyLayer.getBounds(), { padding: [24, 24] }); document.getElementById("meta-owner").textContent = pr.owner_name || "-"; document.getElementById("meta-extent").textContent = pr.extent_acres != null ? `${pr.extent_acres} acres` : "-"; document.getElementById("meta-hobli").textContent = pr.hobli || "-"; document.getElementById("meta-hissa").textContent = pr.hissa_number || "-"; document.getElementById("survey-metadata").hidden = false; boundaryGeojsonInput.value = JSON.stringify(f.geometry); updateAreaDisplay(surveyLayer); } catch (e) { GeoSage.toast(e.message || "Could not load survey boundary.", "danger"); } } else { preloadedBadge.hidden = true; customFieldsContainer.hidden = false; surveyHint.textContent = "Custom mode: Draw a polygon or upload a boundary file. Enter survey details below."; } });
-  customFields.survey_number.addEventListener("input", () => { selects.survey_number.value = customFields.survey_number.value || ""; });
-  const bua = document.getElementById("boundary-upload-area"); const bfi = document.getElementById("boundary_file");
+
+  async function loadOptions(tl) {
+    const p = new URLSearchParams();
+    ["state","district","taluk","village"].forEach(k => {
+      const el = selects[k] || document.getElementById(k);
+      if (el && el.value) p.set(k, el.value);
+    });
+    try {
+      const d = await fetchJson(`${optionsUrl}?${p}`);
+      const km = { district: "districts", taluk: "taluks", village: "villages", survey_number: "survey_numbers" };
+      const ph = { district: "Select district...", taluk: "Select taluk...", village: "Enter village name", survey_number: "Select survey number..." };
+      const ts = selects[tl] || document.getElementById(tl);
+      if (tl === "village") {
+        ts.disabled = false;
+        ts.placeholder = "Enter village name";
+      } else {
+        populateSelect(ts, d[km[tl]] || [], ph[tl] || "Select...");
+      }
+    } catch (e) {
+      const ts = selects[tl] || document.getElementById(tl);
+      if (tl === "village") ts.disabled = true;
+      else resetSelect(ts, "Options unavailable");
+      GeoSage.toast(e.message || "Could not load options.", "danger");
+    }
+  }
+
+  selects.state.addEventListener("change", () => {
+    resetSelect(selects.district, "Select district...");
+    resetSelect(selects.taluk, "Select taluk...");
+    selects.village.disabled = true;
+    selects.village.value = "";
+    resetSelect(selects.survey_number, "Select village first");
+    clearSurvey();
+    customFieldsContainer.hidden = true;
+    preloadedBadge.hidden = false;
+    if (selects.state.value) {
+      loadOptions("district");
+      panToLocation(`${selects.state.value}, India`);
+    }
+    btnDraw.disabled = !selects.state.value;
+  });
+
+  selects.district.addEventListener("change", () => {
+    resetSelect(selects.taluk, "Select taluk...");
+    selects.village.disabled = true;
+    selects.village.value = "";
+    resetSelect(selects.survey_number, "Select village first");
+    clearSurvey();
+    customFieldsContainer.hidden = true;
+    preloadedBadge.hidden = false;
+    if (selects.district.value) {
+      loadOptions("taluk");
+      panToLocation(`${selects.district.value}, ${selects.state.value}, India`);
+    }
+    btnDraw.disabled = !selects.district.value;
+  });
+
+  selects.taluk.addEventListener("change", () => {
+    selects.village.disabled = false;
+    selects.village.value = "";
+    selects.village.placeholder = "Enter village name";
+    resetSelect(selects.survey_number, "Enter village first");
+    clearSurvey();
+    customFieldsContainer.hidden = true;
+    preloadedBadge.hidden = false;
+    if (selects.taluk.value) {
+      panToLocation(`${selects.taluk.value}, ${selects.district.value}, ${selects.state.value}, India`);
+    }
+    btnDraw.disabled = !selects.taluk.value;
+  });
+
+  selects.village.addEventListener("input", () => {
+    clearTimeout(window._villageDebounce);
+    window._villageDebounce = setTimeout(() => {
+      if (selects.village.value.trim().length >= 2) {
+        loadOptions("survey_number");
+        panToLocation(`${selects.village.value}, ${selects.taluk.value}, ${selects.district.value}, ${selects.state.value}, India`);
+      }
+    }, 300);
+  });
+
+  selects.survey_number.addEventListener("change", async () => {
+    clearSurvey();
+    if (selects.survey_number.value) {
+      preloadedBadge.hidden = false;
+      customFieldsContainer.hidden = true;
+      const p = new URLSearchParams();
+      ["state","district","taluk","village","survey_number"].forEach(k => {
+        const el = selects[k] || document.getElementById(k);
+        if (el && el.value) p.set(k, el.value);
+      });
+      try {
+        const d = await fetchJson(`${lookupUrl}?${p}`);
+        const f = d.feature;
+        const pr = f.properties || {};
+        surveyLayer = L.geoJSON(f, { style: { color: "#22c55e", weight: 3, fillColor: "#22c55e", fillOpacity: .22 } }).addTo(map);
+        surveyLayer.bindPopup(`<strong>Survey ${pr.survey_number || ""}</strong><br>${pr.village || ""}`);
+        map.fitBounds(surveyLayer.getBounds(), { padding: [24, 24] });
+        document.getElementById("meta-owner").textContent = pr.owner_name || "-";
+        document.getElementById("meta-extent").textContent = pr.extent_acres != null ? `${pr.extent_acres} acres` : "-";
+        document.getElementById("meta-hobli").textContent = pr.hobli || "-";
+        document.getElementById("meta-hissa").textContent = pr.hissa_number || "-";
+        document.getElementById("survey-metadata").hidden = false;
+        boundaryGeojsonInput.value = JSON.stringify(f.geometry);
+        updateAreaDisplay(surveyLayer);
+      } catch (e) {
+        GeoSage.toast(e.message || "Could not load survey boundary.", "danger");
+      }
+    } else {
+      preloadedBadge.hidden = true;
+      customFieldsContainer.hidden = false;
+      surveyHint.textContent = "Custom mode: Draw a polygon or upload a boundary file. Enter survey details below.";
+    }
+  });
+
+  customFields.survey_number.addEventListener("input", () => {
+    selects.survey_number.value = customFields.survey_number.value || "";
+  });
+
+  const bua = document.getElementById("boundary-upload-area");
+  const bfi = document.getElementById("boundary_file");
   bua.addEventListener("click", () => bfi.click());
   bua.addEventListener("dragover", e => { e.preventDefault(); bua.classList.add("dragover"); });
   bua.addEventListener("dragleave", () => bua.classList.remove("dragover"));
-  bua.addEventListener("drop", e => { e.preventDefault(); bua.classList.remove("dragover"); bfi.files = e.dataTransfer.files; handleBoundaryFile(bfi.files[0]); });
+  bua.addEventListener("drop", e => {
+    e.preventDefault();
+    bua.classList.remove("dragover");
+    bfi.files = e.dataTransfer.files;
+    handleBoundaryFile(bfi.files[0]);
+  });
   bfi.addEventListener("change", () => handleBoundaryFile(bfi.files[0]));
-  async function handleBoundaryFile(file) { if (!file) return; try { const t = await file.text(); const d = JSON.parse(t); let g = null; if (d.type === "FeatureCollection" && d.features.length) g = d.features[0].geometry; else if (d.type === "Feature") g = d.geometry; else if (d.type === "Polygon" || d.type === "MultiPolygon") g = d; else throw new Error("Unsupported GeoJSON type."); if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) throw new Error("Only Polygon/MultiPolygon supported."); clearSurvey(); drawnItems.clearLayers(); const lyr = L.geoJSON(g, { style: { color: "#22c55e", weight: 3, fillColor: "#22c55e", fillOpacity: 0.22 } }); drawnItems.addLayer(lyr); map.fitBounds(lyr.getBounds(), { padding: [24, 24] }); updateAreaDisplay(lyr); customFieldsContainer.hidden = false; preloadedBadge.hidden = true; selects.survey_number.disabled = true; selects.survey_number.value = ""; surveyHint.textContent = "Custom mode: Boundary loaded from file. Enter survey details below."; GeoSage.toast("Boundary loaded successfully.", "success"); } catch (e) { GeoSage.toast(`Invalid boundary file: ${e.message}`, "danger"); } }
-  const pu = {}; ["old","new"].forEach(s => { const inp = document.getElementById(`${s}_image`); const prev = document.getElementById(`${s}-preview`); inp.addEventListener("change", () => { if (pu[s]) URL.revokeObjectURL(pu[s]); const f = inp.files[0]; if (!f) { prev.innerHTML = `<span class="text-muted small">${s==="old"?"Baseline":"Current"} preview</span>`; updateSubmitButton(); return; } pu[s] = URL.createObjectURL(f); prev.replaceChildren(); const img = document.createElement("img"); img.src = pu[s]; img.alt = `${s==="old"?"Baseline":"Current"} image preview`; prev.appendChild(img); updateSubmitButton(); }); });
-  document.getElementById("survey-analysis-form").addEventListener("submit", e => { const f = e.currentTarget; if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); return; } if (!boundaryGeojsonInput.value) { e.preventDefault(); GeoSage.toast("Please select a preloaded survey, draw a boundary, or upload a boundary file.", "danger"); return; } const btn = document.getElementById("run-survey-analysis"); btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Running analysis...'; document.getElementById("survey-processing-status").hidden = false; });
-  fetchJson(optionsUrl).then(d => populateSelect(selects.state, d.states || [], "Select state...")).catch(e => { resetSelect(selects.state, "States unavailable"); GeoSage.toast(e.message || "Could not load states.", "danger"); });
+
+  async function handleBoundaryFile(file) {
+    if (!file) return;
+    try {
+      const t = await file.text();
+      const extension = (file.name.split(".").pop() || "").toLowerCase();
+      let g = null;
+      if (extension === "kml") {
+        const form = new FormData();
+        form.append("boundary_file", file);
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+        const response = await fetch(parseBoundaryUrl, {
+          method: "POST",
+          headers: { "Accept": "application/json", "X-CSRFToken": csrfToken || "" },
+          body: form
+        });
+        const parsed = await response.json();
+        if (!response.ok) throw new Error(parsed.error || "Could not parse KML.");
+        g = parsed.geometry;
+      } else {
+        const d = JSON.parse(t);
+        if (d.type === "FeatureCollection") {
+          const geometries = (d.features || [])
+            .map(feature => feature && feature.geometry)
+            .filter(geometry => geometry &&
+              (geometry.type === "Polygon" || geometry.type === "MultiPolygon"));
+          if (geometries.length === 0) throw new Error("FeatureCollection has no supported polygon.");
+          if (geometries.length === 1) g = geometries[0];
+          else {
+            const coordinates = [];
+            geometries.forEach(geometry => {
+              if (geometry.type === "Polygon") coordinates.push(geometry.coordinates);
+              if (geometry.type === "MultiPolygon") coordinates.push(...geometry.coordinates);
+            });
+            g = { type: "MultiPolygon", coordinates };
+          }
+        } else if (d.type === "Feature") g = d.geometry;
+        else if (d.type === "Polygon" || d.type === "MultiPolygon") g = d;
+        else throw new Error("Unsupported GeoJSON type.");
+      }
+      if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) throw new Error("Only Polygon/MultiPolygon supported.");
+      clearSurvey();
+      drawnItems.clearLayers();
+      const lyr = L.geoJSON(g, { style: { color: "#22c55e", weight: 3, fillColor: "#22c55e", fillOpacity: 0.22 } });
+      lyr.eachLayer(layer => drawnItems.addLayer(layer));
+      map.fitBounds(lyr.getBounds(), { padding: [24, 24] });
+      updateAreaDisplay(lyr);
+      isEditing = false;
+      isDeleting = false;
+      updateDrawingButtons();
+      customFieldsContainer.hidden = false;
+      preloadedBadge.hidden = true;
+      selects.survey_number.disabled = true;
+      selects.survey_number.value = "";
+      surveyHint.textContent = "Custom mode: Boundary loaded from file. Enter survey details below.";
+      GeoSage.toast("Boundary loaded successfully.", "success");
+    } catch (e) {
+      GeoSage.toast(`Invalid boundary file: ${e.message}`, "danger");
+    }
+  }
+
+  const pu = {};
+  ["old","new"].forEach(s => {
+    const inp = document.getElementById(`${s}_image`);
+    const prev = document.getElementById(`${s}-preview`);
+    inp.addEventListener("change", () => {
+      if (pu[s]) URL.revokeObjectURL(pu[s]);
+      const f = inp.files[0];
+      if (!f) {
+        prev.innerHTML = `<span class="text-muted small">${s==="old"?"Baseline":"Current"} preview</span>`;
+        updateSubmitButton();
+        return;
+      }
+      pu[s] = URL.createObjectURL(f);
+      prev.replaceChildren();
+      const img = document.createElement("img");
+      img.src = pu[s];
+      img.alt = `${s==="old"?"Baseline":"Current"} image preview`;
+      prev.appendChild(img);
+      updateSubmitButton();
+    });
+  });
+
+  document.getElementById("survey-analysis-form").addEventListener("submit", e => {
+    const f = e.currentTarget;
+    if (!f.checkValidity()) {
+      e.preventDefault();
+      f.reportValidity();
+      return;
+    }
+    if (!boundaryGeojsonInput.value) {
+      e.preventDefault();
+      GeoSage.toast("Please select a preloaded survey, draw a boundary, or upload a boundary file.", "danger");
+      return;
+    }
+    const btn = document.getElementById("run-survey-analysis");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Running analysis...';
+    document.getElementById("survey-processing-status").hidden = false;
+  });
+
+  fetchJson(optionsUrl).then(d => populateSelect(selects.state, d.states || [], "Select state...")).catch(e => {
+    resetSelect(selects.state, "States unavailable");
+    GeoSage.toast(e.message || "Could not load states.", "danger");
+  });
 })();
 </script>
 {% endblock %}

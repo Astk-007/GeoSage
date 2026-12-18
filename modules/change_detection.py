@@ -35,6 +35,33 @@ class ChangeDetectionError(Exception):
     """Raised when inputs are unusable (shape mismatch etc.)."""
 
 
+def _normalize_single_channel_mask(mask):
+    """Return a uint8 single-channel binary mask or raise a clear error."""
+    if mask is None:
+        raise ChangeDetectionError("Overlap mask is missing.")
+    array = np.asarray(mask)
+    if array.ndim == 3:
+        if array.shape[2] == 1:
+            array = array[:, :, 0]
+        elif array.shape[2] == 3:
+            # A 3-channel mask is ambiguous unless all channels agree.
+            if not np.all(array[:, :, 0] == array[:, :, 1]) or not np.all(
+                    array[:, :, 1] == array[:, :, 2]):
+                raise ChangeDetectionError(
+                    "Three-channel overlap mask contains conflicting channels.")
+            array = array[:, :, 0]
+        else:
+            raise ChangeDetectionError(
+                f"Overlap mask has unsupported channel count {array.shape[2]}.")
+    if array.ndim != 2:
+        raise ChangeDetectionError(
+            f"Overlap mask must be two-dimensional, got shape {array.shape}.")
+    if array.dtype != np.uint8:
+        array = array.astype(np.uint8)
+    array = np.where(array > 0, 255, 0).astype(np.uint8)
+    return array
+
+
 def compute_difference(old_gray, new_gray):
     """Absolute difference on contrast-normalized grayscale copies.
 
@@ -83,7 +110,11 @@ def extract_regions(binary, diff, min_pixels=MIN_REGION_PIXELS):
     box, centroid and mean difference intensity inside the component.
     Sorted by area, largest first, capped at MAX_REGIONS_KEPT.
     """
-    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    binary = _normalize_single_channel_mask(binary)
+    if binary is None or int(np.count_nonzero(binary)) == 0:
+        return []
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(
+        binary, connectivity=8)
     regions = []
     for label in range(1, count):  # 0 is background
         x, y, w, h, area = stats[label]
@@ -109,10 +140,22 @@ def detect_changes(old_gray, new_gray, overlap_mask):
     only), the binary mask, the raw difference map and region records.
     Raises ChangeDetectionError on unusable inputs.
     """
+    old_gray = np.asarray(old_gray)
+    new_gray = np.asarray(new_gray)
+    if old_gray.ndim == 3:
+        old_gray = cv2.cvtColor(old_gray, cv2.COLOR_BGR2GRAY)
+    if new_gray.ndim == 3:
+        new_gray = cv2.cvtColor(new_gray, cv2.COLOR_BGR2GRAY)
     if old_gray.shape != new_gray.shape:
         raise ChangeDetectionError("Image shapes differ; register before comparing.")
 
-    valid = overlap_mask if overlap_mask is not None else np.full_like(old_gray, MASK_VALID)
+    valid = (_normalize_single_channel_mask(overlap_mask)
+             if overlap_mask is not None
+             else np.full_like(old_gray, MASK_VALID, dtype=np.uint8))
+    if valid.shape != old_gray.shape:
+        raise ChangeDetectionError(
+            f"Overlap mask shape {valid.shape} does not match image shape "
+            f"{old_gray.shape}.")
     valid_pixels = int(np.count_nonzero(valid))
     if valid_pixels == 0:
         raise ChangeDetectionError(

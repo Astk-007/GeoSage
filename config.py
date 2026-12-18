@@ -26,7 +26,9 @@ class Config:
     WTF_CSRF_ENABLED = True
 
     # Seed the two demo accounts on first run (disabled under testing)
-    SEED_DEMO_USERS = True
+    SEED_DEMO_USERS = os.environ.get("SEED_DEMO_USERS", "false").lower() in {
+        "1", "true", "yes", "on",
+    }
 
     # --- Database ----------------------------------------------------------
     SQLALCHEMY_DATABASE_URI = os.environ.get(

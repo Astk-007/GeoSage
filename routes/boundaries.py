@@ -230,8 +230,13 @@ def record_geojson(record_id):
     get_parcel_or_denied(record.parcel_id)
     try:
         coords = json.loads(record.geometry_json or "[]")
-        polygon = geojson_from_coords(coords, space=record.space)
-        geometry = json.loads(polygon_to_geojson(polygon))
+        if isinstance(coords, dict) and coords.get("type") in ("Polygon", "MultiPolygon"):
+            from shapely.geometry import shape
+            polygon_or_multipart = shape(coords)
+            geometry = json.loads(polygon_to_geojson(polygon_or_multipart))
+        else:
+            polygon = geojson_from_coords(coords, space=record.space)
+            geometry = json.loads(polygon_to_geojson(polygon))
     except (json.JSONDecodeError, BoundaryError, ValueError, TypeError):
         abort(404)
     return {
@@ -263,10 +268,15 @@ def compare(parcel_id):
         return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))
 
     try:
-        poly_a = geojson_from_coords(json.loads(recorded.geometry_json or "[]"),
-                                     space=recorded.space)
-        poly_b = geojson_from_coords(json.loads(candidate.geometry_json or "[]"),
-                                     space=candidate.space)
+        def load_record_polygon(record):
+            coords = json.loads(record.geometry_json or "[]")
+            if isinstance(coords, dict):
+                from shapely.geometry import shape
+                return shape(coords)
+            return geojson_from_coords(coords, space=record.space)
+
+        poly_a = load_record_polygon(recorded)
+        poly_b = load_record_polygon(candidate)
     except (json.JSONDecodeError, BoundaryError, ValueError, TypeError) as exc:
         flash(f"Could not compare polygons: {exc}", "danger")
         return redirect(url_for("boundaries.parcel_view", parcel_id=parcel.id))

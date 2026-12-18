@@ -476,3 +476,70 @@ def test_AA_GIS_010_kml_multigeometry_parses(app):
     assert len(polygons) == 2
     assert all(p.is_valid for p in polygons)
     assert crs_name == "EPSG:4326 (KML default)"
+
+
+def test_change_detection_accepts_three_channel_masks():
+    """A 3-channel valid mask is normalized instead of crashing OpenCV."""
+    gray = np.full((128, 128), 120, dtype=np.uint8)
+    recent = gray.copy()
+    recent[40:88, 40:88] = 220
+    mask = np.full((128, 128, 3), 255, dtype=np.uint8)
+
+    result = detect_changes(gray, recent, mask)
+
+    assert result["change_mask"].ndim == 2
+    assert result["change_mask"].dtype == np.uint8
+    assert result["valid_pixels"] == 128 * 128
+
+
+def test_change_detection_rejects_conflicting_three_channel_mask():
+    gray = np.full((64, 64), 100, dtype=np.uint8)
+    mask = np.zeros((64, 64, 3), dtype=np.uint8)
+    mask[:, :, 1] = 255
+
+    with pytest.raises(ChangeDetectionError, match="conflicting channels"):
+        detect_changes(gray, gray, mask)
+
+
+def test_survey_parse_boundary_kml_and_area_routes(app):
+    client = app.test_client()
+    login(client)
+
+    kml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark>
+<Polygon><outerBoundaryIs><LinearRing><coordinates>
+75.0,15.0,0 75.001,15.0,0 75.001,15.001,0 75.0,15.001,0 75.0,15.0,0
+</coordinates></LinearRing></outerBoundaryIs></Polygon>
+</Placemark></Document></kml>"""
+
+    parsed = client.post(
+        "/api/surveys/parse-boundary",
+        data={"boundary_file": (io.BytesIO(kml), "boundary.kml")},
+        content_type="multipart/form-data",
+    )
+    assert parsed.status_code == 200
+    geometry = parsed.get_json()["geometry"]
+    assert geometry["type"] == "Polygon"
+
+    area = client.post(
+        "/api/surveys/area",
+        json={"geometry": geometry},
+    )
+    assert area.status_code == 200
+    data = area.get_json()
+    assert data["authoritative"] is True
+    assert data["area_m2"] > 0
+    assert data["projected_epsg"] == 32643
+
+
+def test_survey_template_has_one_draw_state_and_local_leaflet_draw():
+    from pathlib import Path
+
+    template = Path("templates/analysis/survey_analysis.html").read_text(
+        encoding="utf-8")
+    assert template.count("let isDrawing =") == 1
+    assert template.count("let isEditing =") == 1
+    assert template.count("let isDeleting =") == 1
+    assert template.count("const drawToolbar =") == 1
+    assert "leaflet-draw@1.0.4" not in template
+    assert "vendor/leaflet-draw/leaflet.draw.js" in template

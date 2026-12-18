@@ -124,8 +124,9 @@ def run_analysis(old_path, new_path, output_dir, analysis_id,
                 "method": alignment_method,
             }
         }
-        # Create overlap mask (all pixels valid since geographic alignment preserves full frame)
-        overlap_mask = np.ones_like(aligned_old, dtype=np.uint8) * 255
+        # Create a single-channel overlap mask. Keeping this 2-D is required
+        # by OpenCV thresholding and connected-component extraction.
+        overlap_mask = np.ones(old_gray.shape, dtype=np.uint8) * 255
 
     aligned_gray = to_grayscale(aligned_new) if aligned_new.ndim == 3 else aligned_new
 

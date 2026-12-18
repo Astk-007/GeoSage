@@ -15,6 +15,7 @@ Responsibilities:
 """
 import cv2
 import numpy as np
+import logging
 from dataclasses import dataclass
 from typing import Optional, Tuple, Dict, Any
 
@@ -35,6 +36,8 @@ except ImportError:
     calculate_default_transform = None
 
 from routes.uploads import MIN_DIMENSION
+
+logger = logging.getLogger(__name__)
 
 
 class ImageError(Exception):
@@ -167,8 +170,15 @@ def load_geotiff_with_metadata(path: str):
                     is_georeferenced=crs_str is not None and transform is not None
                 )
                 return image, metadata
-        except Exception:
-            pass
+        except rasterio.errors.RasterioIOError as exc:
+            logger.warning("Rasterio could not open TIFF %s: %s", path, exc)
+            raise ImageError(
+                "The TIFF file could not be decoded or is not a valid GeoTIFF.")
+        except (ValueError, TypeError, cv2.error) as exc:
+            logger.warning("Rasterio TIFF metadata/image decoding failed for %s: %s",
+                           path, exc)
+            raise ImageError(
+                "The TIFF file is invalid or has unsupported image dimensions.")
 
     # Fallback: OpenCV (no geospatial metadata)
     image = load_stored(path)

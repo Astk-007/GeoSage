@@ -9,6 +9,7 @@ guessing URLs.
 """
 import json
 import mimetypes
+import logging
 from datetime import date
 from functools import lru_cache
 from io import BytesIO
@@ -35,6 +36,7 @@ surveys_bp = Blueprint("surveys", __name__)
 IMAGE_TYPE_LABELS = {"old": "Previous", "recent": "Recent", "extra": "Additional"}
 SURVEY_DATA_PATH = BASE_DIR / "sample_data" / "karnataka_surveys.geojson"
 INDIA_LOCATIONS_PATH = BASE_DIR / "sample_data" / "india_locations.json"
+LOGGER = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -207,6 +209,90 @@ def survey_lookup():
     return jsonify(feature=feature)
 
 
+@surveys_bp.route("/api/surveys/parse-boundary", methods=["POST"])
+@login_required
+def parse_survey_boundary():
+    """Parse an uploaded GeoJSON or KML boundary into canonical GeoJSON."""
+    file_input = request.files.get("boundary_file")
+    if file_input is None or not file_input.filename:
+        return jsonify(error="Choose a GeoJSON or KML boundary file."), 400
+
+    filename = file_input.filename
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in {"geojson", "json", "kml"}:
+        return jsonify(error="Boundary must be a .geojson, .json or .kml file."), 400
+
+    data = file_input.read()
+    if len(data) > 8 * 1024 * 1024:
+        return jsonify(error="Boundary file is larger than the 8 MB limit."), 400
+    try:
+        text = data.decode("utf-8")
+        from modules.boundaries import parse_geojson, parse_kml, BoundaryError
+        if ext == "kml":
+            result = parse_kml(text)
+            polygons = result[0]
+        else:
+            result = parse_geojson(text)
+            polygons = result[0]
+        if not polygons:
+            raise BoundaryError("No valid polygon found in the boundary file.")
+
+        from shapely.geometry import MultiPolygon, mapping
+        geometry = (mapping(polygons[0]) if len(polygons) == 1
+                    else mapping(MultiPolygon(polygons)))
+        return jsonify(
+            geometry=geometry,
+            polygon_count=len(polygons),
+            crs="EPSG:4326",
+        )
+    except UnicodeDecodeError:
+        return jsonify(error="Boundary file must be UTF-8 encoded."), 400
+    except Exception as exc:
+        LOGGER.warning("Boundary parser rejected %s: %s", filename, exc)
+        if hasattr(exc, "args") and exc.args:
+            message = str(exc)
+        else:
+            message = "Could not parse the boundary geometry."
+        return jsonify(error=message), 400
+
+
+@surveys_bp.route("/api/surveys/area", methods=["POST"])
+@login_required
+def calculate_survey_area():
+    """Return authoritative projected area values for a WGS84 geometry."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(error="GeoJSON geometry is required."), 400
+    geometry = payload.get("geometry")
+    if not isinstance(geometry, dict):
+        return jsonify(error="GeoJSON geometry is required."), 400
+    try:
+        from modules.boundaries import parse_geojson, projected_metrics
+        import json
+        from shapely.geometry import mapping
+        polygons, _ = parse_geojson(json.dumps(geometry))
+        if not polygons:
+            return jsonify(error="No valid polygon found."), 400
+        area_m2 = 0.0
+        perimeter_m = 0.0
+        epsg = None
+        for polygon in polygons:
+            polygon_area, polygon_perimeter, polygon_epsg = projected_metrics(polygon)
+            area_m2 += polygon_area
+            perimeter_m += polygon_perimeter
+            epsg = polygon_epsg
+        return jsonify(
+            area_m2=round(float(area_m2), 3),
+            perimeter_m=round(float(perimeter_m), 3),
+            hectares=round(float(area_m2 / 10000.0), 6),
+            acres=round(float(area_m2 / 4046.8564224), 6),
+            projected_epsg=epsg,
+            authoritative=True,
+        )
+    except Exception as exc:
+        return jsonify(error=str(exc)), 400
+
+
 @surveys_bp.route("/api/surveys/create-and-analyze", methods=["POST"])
 @login_required
 def create_and_analyze_survey():
@@ -256,10 +342,13 @@ def create_and_analyze_survey():
             polygons, crs_name = parse_geojson(boundary_geojson)
             if not polygons:
                 raise BoundaryError("No valid polygon found in the provided GeoJSON.")
+            from shapely.geometry import MultiPolygon, mapping
+            if len(polygons) == 1:
+                custom_geometry = mapping(polygons[0])
+            else:
+                custom_geometry = mapping(MultiPolygon(polygons))
             custom_polygon = polygons[0]
-            from shapely.geometry import mapping
-            geojson_coords = mapping(custom_polygon)["coordinates"]
-            boundary_geometry = geojson_coords[0]
+            boundary_geometry = custom_geometry
         except BoundaryError as exc:
             flash(f"Invalid boundary: {exc}", "danger")
             return redirect(url_for("analysis.survey_analysis"))
@@ -281,7 +370,7 @@ def create_and_analyze_survey():
                       .first())
             if not parcel:
                 from shapely.geometry import shape
-                poly = shape({"type": "Polygon", "coordinates": [boundary_geometry]})
+                poly = shape(boundary_geometry)
                 centroid = poly.centroid
                 longitude, latitude = centroid.x, centroid.y
 
@@ -300,11 +389,13 @@ def create_and_analyze_survey():
             record = BoundaryRecord(
                 parcel=parcel,
                 boundary_file=None,
-                geometry_type="Polygon",
+                geometry_type=boundary_geometry["type"],
                 coordinate_reference_system=crs_name or "EPSG:4326",
                 source="survey",
                 space="geographic",
-                geometry_json=json.dumps(boundary_geometry),
+                geometry_json=(json.dumps(boundary_geometry["coordinates"][0])
+                               if boundary_geometry["type"] == "Polygon"
+                               else json.dumps(boundary_geometry)),
                 label=label,
             )
             db.session.add(record)
